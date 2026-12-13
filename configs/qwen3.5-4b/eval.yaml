@@ -1,0 +1,19 @@
+# The Qwen3.5-4B recipe, steps 4 and 6 of examples/recipe.sh: calibrate the averaged model on data.calib, then
+# evaluate it on six held-out sets. recipe.sh sets model.name and output_dir.
+output_dir: runs/qwen3.5-4b/final-eval
+
+model:
+  name: runs/qwen3.5-4b/final
+
+data:
+  calib: data/dev/indist_dev.jsonl      # in-distribution and never trained on
+  eval:
+    tasksource_held_out: data/dev/tasksource_HO.jsonl
+    leaderboard_tasks_held_out: data/stage2/F_holdback
+    public_number_questions: data/dev/dqv_public.jsonl
+    verqen_dates: data/dev/verqen_probe_margin.jsonl
+    verqen_bait: data/dev/verqen_probe_bait.jsonl
+    generator_held_out: data/dev/E1_fresh.jsonl
+
+wandb:
+  group: qwen3.5-4b-recipe

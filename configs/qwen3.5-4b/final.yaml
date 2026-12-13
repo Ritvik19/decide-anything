@@ -1,0 +1,28 @@
+# The Qwen3.5-4B recipe, step 2 of examples/recipe.sh: one final-phase run, made three times (train.seed 1, 2, 3).
+# It continues the main pass's model and optimizer state over the stage-2 mix: no new warmup, the learning rate
+# decaying from the main pass's peak to 0 on a 1-sqrt curve. ~6.8 h and 129.9M tokens per run.
+# recipe.sh sets model.name and train.load_optimizer to its own stage1 folder, train.seed and output_dir.
+output_dir: runs/qwen3.5-4b/final-s1
+
+model:
+  name: runs/qwen3.5-4b/stage1/model    # a saved model: its head, template, attention and packing continue
+
+data:
+  train:                                # 218,338 rows, 358,755 questions
+    - data/stage2/F
+    - data/stage2/softgold
+    - data/stage2/procedural_fresh
+    - data/stage2/anchors
+    - data/stage2/synthetic_exact
+
+train:
+  lr: 5e-6
+  head_lr: 1e-4
+  lr_schedule: 1-sqrt
+  warmup_steps: 0
+  batch_size: 16
+  grad_accum: 10
+  load_optimizer: runs/qwen3.5-4b/stage1/model
+
+wandb:
+  group: qwen3.5-4b-recipe

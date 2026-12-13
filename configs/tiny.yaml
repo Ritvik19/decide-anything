@@ -1,3 +1,9 @@
+# A small full fine-tune to check a setup end to end: Qwen3-0.6B-Base on 2,000 rows of dair-ai/emotion.
+#
+#   python -m examples.datasets.emotion --out data/emotion
+#   python -m decide_anything train configs/tiny.yaml
+#
+# Other heads: head.kind=candidate (same args), or head.kind=code_readout "head.args={learned: true}".
 output_dir: runs/tiny
 
 model:

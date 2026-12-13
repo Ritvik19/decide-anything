@@ -1,0 +1,23 @@
+# The Qwen3.8-27B LoRA recipe, steps 4 and 6 of examples/recipe.sh: calibrate the averaged adapters on data.calib,
+# then evaluate the merged full model, the one that ships, on six held-out sets. recipe.sh sets model.name and
+# output_dir.
+output_dir: runs/qwen3.8-27b-lora/final-eval
+
+model:
+  name: runs/qwen3.8-27b-lora/final
+
+data:
+  calib: data/dev/indist_dev.jsonl
+  eval:
+    tasksource_held_out: data/dev/tasksource_HO.jsonl
+    leaderboard_tasks_held_out: data/stage2/F_holdback
+    public_number_questions: data/dev/dqv_public.jsonl
+    verqen_dates: data/dev/verqen_probe_margin.jsonl
+    verqen_bait: data/dev/verqen_probe_bait.jsonl
+    generator_held_out: data/dev/E1_fresh.jsonl
+
+eval:
+  chunk_tokens: 32768
+
+wandb:
+  group: qwen3.8-27b-lora-recipe

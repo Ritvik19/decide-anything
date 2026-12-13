@@ -1,0 +1,18 @@
+# A baseline with nothing trained: the LM's own next-token scores for the answer codes (the code_readout head).
+#
+#   python -m decide_anything eval configs/zero-shot.yaml
+output_dir: runs/zero-shot
+
+model:
+  name: Qwen/Qwen3-0.6B-Base
+  attention: causal               # read as the LM was pretrained
+
+head:
+  kind: code_readout
+
+data:
+  eval:
+    emotion_test: data/emotion/test.jsonl
+
+eval:
+  limit: 200
