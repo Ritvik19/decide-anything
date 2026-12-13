@@ -4,7 +4,6 @@ import math
 import pytest
 import torch
 
-from conftest import legacy
 from decide_anything.calibration import (CalibrationResult, calibrate, fit_temperature, fit_temperatures)
 from decide_anything.callbacks import Callback
 from decide_anything.evaluation import PREDICTIONS_DIR, load_predictions
@@ -56,14 +55,6 @@ def test_fit_temperatures_clamps_and_skips():
     assert 0 in fit_temperatures(scored, min_questions=5)[1]
     kept, _ = fit_temperatures(scored, current={0: 1.7, 1: 9.0, 2: 1.2})
     assert kept[0] == 1.7 and kept[1] == temperatures[1] and kept[2] == 1.0
-
-
-def test_matches_legacy_calibrate():
-    old = legacy("calibrate")
-    scored = synthetic(8, 2.0, qtype=0) + synthetic(500, 2.0, qtype=1, seed=1) + synthetic(400, 1.4, 2, 3, seed=2)
-    expected = old.calibrate([{"qtype": q.qtype, "target": q.target, "logits": q.logits} for q in scored])
-    temperatures, fitted = fit_temperatures(scored)
-    assert temperatures == pytest.approx(expected[0], rel=1e-4) and fitted == pytest.approx(expected[1], rel=1e-4)
 
 
 def test_calibrate(tiny_backbone, tmp_path):

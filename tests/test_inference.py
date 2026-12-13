@@ -1,12 +1,7 @@
-from types import SimpleNamespace
 
 import pytest
 import torch
 
-from conftest import legacy, tokenizer
-from decide_anything.backbones.loading import load_backbone
-from decide_anything.backbones.lora import add_lora
-from decide_anything.config import LoraConfig, ModelConfig
 from decide_anything.data.batching import collate, pad_token_id, token_chunks
 from decide_anything.data.encoding import PromptEncoder
 from decide_anything.data.items import build_items
@@ -121,20 +116,6 @@ def test_loads_a_folder(tiny_backbone, tmp_path, lora):
     loaded = Predictor(tmp_path / "m", device="cpu")
     assert loaded.questions == "joint" and loaded.temperatures == {0: 1.5, 1: 0.8, 2: 2.0}
     assert_same_predictions(loaded.predict(rows()), Predictor(model).predict(rows()))
-
-
-@pytest.mark.parametrize("questions", ["separate", "joint"])
-def test_matches_legacy_predictor(tiny_backbone, tmp_path, questions):
-    checkpoint, old, prompts, inference = legacy("checkpoint"), legacy("model"), legacy("prompts"), legacy("inference")
-    folder = tiny_backbone("qwen3")
-    backbone = add_lora(load_backbone(ModelConfig(name=str(folder), device="cpu")), LoraConfig(r=4), seed=1)
-    decision = perturb(old.DecisionModel(backbone, old.CosineHead(64, 32), "noncausal"))
-    run = SimpleNamespace(model=SimpleNamespace(name=str(folder), revision=None),
-                          data=SimpleNamespace(questions=questions))
-    checkpoint.save(decision, prompts.Prompt(tokenizer("qwen3")), tmp_path / "old", run, {0: 1.1, 1: 1.7, 2: 0.6})
-    data = [{**r, "id": r.get("id", "d")} for r in rows()]
-    expected = inference.Predictor(tmp_path / "old", device="cpu").predict(data)
-    assert_same_predictions(Predictor(tmp_path / "old", device="cpu").predict(data), expected)
 
 
 def test_errors(tiny_backbone):

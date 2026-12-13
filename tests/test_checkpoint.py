@@ -1,17 +1,15 @@
 import json
-from types import SimpleNamespace
 
 import pytest
 import torch
-from safetensors.torch import save_file
 
-from conftest import legacy, tokenizer
+from conftest import tokenizer
 from decide_anything.backbones.loading import load_backbone
-from decide_anything.backbones.lora import add_lora, default_targets, is_lora
+from decide_anything.backbones.lora import default_targets, is_lora
 from decide_anything.checkpoint import (ADAPTER_FILES, CONFIG_FILE, FORMAT_VERSION, OPTIMIZER_FILE,
                                         DecisionModelConfig, is_saved, load_optimizer_state, merge, read_config,
                                         save_optimizer, set_temperatures)
-from decide_anything.config import DecisionConfig, LoraConfig, ModelConfig, TrainConfig
+from decide_anything.config import DecisionConfig, ModelConfig, TrainConfig
 from decide_anything.data.templates import build_template
 from decide_anything.heads import CosineHead
 from decide_anything.modeling import DecisionModel
@@ -216,48 +214,6 @@ def test_continuing_lora_checks_its_settings(tiny_backbone, tmp_path):
     assert is_lora(DecisionModel.from_config(config(tmp_path / "m")).backbone)
 
 
-def test_reads_legacy_folders(tiny_backbone, tmp_path):
-    model = perturb(new_model(tiny_backbone("qwen3")))
-    out = tmp_path / "legacy"
-    model.backbone.save_pretrained(out)
-    model.tokenizer.save_pretrained(out)
-    save_file({k: v.contiguous() for k, v in model.head.state_dict().items()}, str(out / "head.safetensors"))
-    (out / CONFIG_FILE).write_text(json.dumps({
-        "base_model": "Qwen/Qwen3-0.6B-Base", "revision": "abc", "prompt": "qwen", "questions": "joint",
-        "attention": "noncausal", "head_width": 32, "temperatures": {"0": 1.1, "1": 1.2, "2": 1.3},
-        "averaged_from": ["runs/a/model", "runs/b/model"]}))
-
-    loaded = DecisionModel.from_pretrained(out, device="cpu")
-    assert loaded.head.config == model.head.config and loaded.attention == "noncausal"
-    assert loaded.config == DecisionModelConfig(model.config.template, "joint", {0: 1.1, 1: 1.2, 2: 1.3},
-                                                "Qwen/Qwen3-0.6B-Base", "abc",
-                                                {"averaged_from": ["runs/a/model", "runs/b/model"]})
-    assert torch.equal(logits(loaded), logits(model))
-    loaded.save_pretrained(tmp_path / "new")
-    assert read_config(tmp_path / "new")["format_version"] == FORMAT_VERSION
-
-
-@pytest.mark.parametrize("lora", [False, True])
-def test_reads_folders_saved_by_legacy_code(tiny_backbone, tmp_path, lora):
-    checkpoint, old, prompts = legacy("checkpoint"), legacy("model"), legacy("prompts")
-    folder = tiny_backbone("qwen3")
-    backbone = load_backbone(ModelConfig(name=str(folder), device="cpu"))
-    if lora:
-        backbone = add_lora(backbone, LoraConfig(r=4), seed=1)
-    decision = perturb(old.DecisionModel(backbone, old.CosineHead(64, 32), "noncausal"))
-    run = SimpleNamespace(model=SimpleNamespace(name=str(folder), revision=None),
-                          data=SimpleNamespace(questions="joint"))
-    checkpoint.save(decision, prompts.Prompt(tokenizer("qwen3")), tmp_path / "old", run, {0: 1.1, 1: 1.2, 2: 1.3})
-
-    model = DecisionModel.from_pretrained(tmp_path / "old", device="cpu")
-    assert is_lora(model.backbone) == lora and model.config.temperatures == {0: 1.1, 1: 1.2, 2: 1.3}
-    batch = batch_for(model.tokenizer)
-    with torch.no_grad():
-        expected = decision({"input_ids": batch.input_ids, "attention_mask": batch.attention_mask, "seqs": batch.seqs,
-                             "reads": batch.reads, "spans": batch.spans, "qspans": batch.qspans})
-        torch.testing.assert_close(model(batch), expected)
-
-
 def test_set_temperatures(tiny_backbone, tmp_path):
     new_model(tiny_backbone("qwen3")).save_pretrained(tmp_path / "m")
     before = json.loads((tmp_path / "m" / CONFIG_FILE).read_text())
@@ -266,14 +222,6 @@ def test_set_temperatures(tiny_backbone, tmp_path):
     assert after == {**before, "temperatures": {"0": 1.1, "1": 1.2, "2": 1.3}}
     assert DecisionModel.from_pretrained(tmp_path / "m", device="cpu").config.temperatures == {0: 1.1, 1: 1.2, 2: 1.3}
     assert sorted(p.name for p in (tmp_path / "m").iterdir() if "partial" in p.name) == []
-
-    # A legacy folder's config is changed in place, without conversion.
-    (tmp_path / "old").mkdir()
-    legacy_values = {"prompt": "qwen", "head_width": 32, "temperatures": {"0": 1.0, "1": 1.0, "2": 1.0}}
-    (tmp_path / "old" / CONFIG_FILE).write_text(json.dumps(legacy_values))
-    set_temperatures(tmp_path / "old", {0: 1.0, 1: 2.5, 2: 1.0})
-    assert json.loads((tmp_path / "old" / CONFIG_FILE).read_text()) == {
-        **legacy_values, "temperatures": {"0": 1.0, "1": 2.5, "2": 1.0}}
 
     with pytest.raises(ValueError, match="is not a saved decision model"):
         set_temperatures(tmp_path, {0: 1.0, 1: 1.0, 2: 1.0})
@@ -294,6 +242,9 @@ def test_errors(tiny_backbone, tmp_path):
     values = read_config(tmp_path / "m")
     (tmp_path / "m" / CONFIG_FILE).write_text(json.dumps({**values, "format_version": FORMAT_VERSION + 1}))
     with pytest.raises(ValueError, match=f"saved in format {FORMAT_VERSION + 1}; this version reads up to"):
+        read_config(tmp_path / "m")
+    (tmp_path / "m" / CONFIG_FILE).write_text(json.dumps({k: v for k, v in values.items() if k != "format_version"}))
+    with pytest.raises(ValueError, match=f"{CONFIG_FILE} has no format_version"):
         read_config(tmp_path / "m")
     model = new_model(folder)
     bare = DecisionModel(model.backbone, CosineHead(64, width=8), model.tokenizer)

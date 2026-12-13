@@ -20,9 +20,6 @@ decision_config.json:
     lora             LoRA only: {"base", "revision", "r", "alpha", "targets"}. `base` is the backbone under the adapters:
                      a Hub id, or a saved full model folder, which then has to stay where it is
     extra            other provenance, such as the folders an average was made from
-
-Folders saved by the legacy code (no format_version; "prompt", "head_width" and "pool" in place of "template" and
-"head") are read as well.
 """
 
 from __future__ import annotations
@@ -46,7 +43,7 @@ from .backbones.loading import load_backbone, load_tokenizer
 from .backbones.lora import is_lora, merge_lora
 from .config import Attention, Dtype, HeadConfig, ModelConfig, Questions
 from .data.schema import QUESTION_TYPES
-from .data.templates import PromptTemplate, build_template
+from .data.templates import PromptTemplate
 from .heads import DecisionHead, build_head
 from .utils import require
 
@@ -56,9 +53,6 @@ HEAD_FILE = "head.safetensors"
 OPTIMIZER_FILE = "optimizer.pt"
 ADAPTER_FILES = ("adapter_config.json", "adapter_model.safetensors")
 UNCALIBRATED: dict[int, float] = dict.fromkeys(range(len(QUESTION_TYPES)), 1.0)
-
-_LEGACY_KEYS = ("base_model", "revision", "prompt", "questions", "attention", "head_width", "pool", "temperatures",
-                "lora")
 
 
 @dataclass
@@ -130,15 +124,14 @@ def read_config(folder: str | Path) -> dict[str, Any]:
         folder: A saved decision model.
 
     Returns:
-        The mapping, in the current format; a legacy folder's is converted (which loads its tokenizer).
+        The mapping.
 
     Raises:
-        ValueError: If `folder` holds no saved decision model, or one saved in a newer format.
+        ValueError: If `folder` holds no saved decision model, or one with no format_version or a newer one.
     """
     require(is_saved(folder), f"{folder} is not a saved decision model (no {CONFIG_FILE})")
     values = json.loads((Path(folder) / CONFIG_FILE).read_text())
-    if "format_version" not in values:
-        return _from_legacy(values, folder)
+    require("format_version" in values, f"{folder}: {CONFIG_FILE} has no format_version")
     require(values["format_version"] <= FORMAT_VERSION,
             f"{folder} was saved in format {values['format_version']}; this version reads up to {FORMAT_VERSION}")
     return values
@@ -147,8 +140,7 @@ def read_config(folder: str | Path) -> dict[str, Any]:
 def set_temperatures(folder: str | Path, temperatures: Mapping[int, float]) -> None:
     """Replace the temperatures in a saved folder's decision_config.json, leaving the rest of the folder as it is.
 
-    Works on folders saved by the legacy code too, without converting them. The file is replaced in one step, so an
-    interrupted write leaves the old file.
+    The file is replaced in one step, so an interrupted write leaves the old file.
 
     Args:
         folder: A saved decision model.
@@ -354,23 +346,3 @@ def clear_saved(folder: str | Path) -> None:
              *(folder / name for name in ADAPTER_FILES), *folder.glob("model*.safetensors")]
     for path in stale:
         path.unlink(missing_ok=True)
-
-
-def _from_legacy(values: dict[str, Any], folder: str | Path) -> dict[str, Any]:
-    tokenizer = load_tokenizer(ModelConfig(name=str(folder)))
-    converted = {
-        "format_version": FORMAT_VERSION,
-        "base_model": values["base_model"],
-        "revision": values.get("revision"),
-        "head": {"kind": "cosine", "args": {"width": values["head_width"], "pool": values.get("pool", "last")}},
-        "attention": values["attention"],
-        "questions": values.get("questions", "separate"),
-        "template": build_template(tokenizer, values["prompt"]).to_dict(),
-        "temperatures": values["temperatures"],
-    }
-    if values.get("lora"):
-        converted["lora"] = values["lora"]
-    extra = {k: v for k, v in values.items() if k not in _LEGACY_KEYS}
-    if extra:
-        converted["extra"] = extra
-    return converted

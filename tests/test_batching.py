@@ -4,11 +4,11 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from conftest import legacy, tokenizer
+from conftest import tokenizer
 from decide_anything.data.batching import collate, length_grouped_batches, pad_token_id, token_chunks
 from decide_anything.data.encoding import PromptEncoder
 from decide_anything.data.items import build_items
-from test_items import row, synthetic_rows
+from test_items import row
 
 
 @pytest.fixture(scope="module")
@@ -92,26 +92,3 @@ def test_pad_token_id():
     assert pad_token_id(SimpleNamespace(pad_token_id=None, eos_token_id=7)) == 7
     assert pad_token_id(SimpleNamespace(pad_token_id=None, eos_token_id=None)) == 0
     assert pad_token_id(tokenizer("qwen3")) == tokenizer("qwen3").pad_token_id
-
-
-def test_matches_legacy(encoder):
-    dataloader, prompts = legacy("dataloader"), legacy("prompts")
-    lengths = random_lengths(777, seed=3)
-    old_items = [{"ids": [0] * n} for n in lengths]
-    for seed in range(3):
-        batches = length_grouped_batches(lengths, 16, seed)
-        assert batches == dataloader.length_grouped_batches(old_items, 16, seed)
-        for batch in batches[:5]:
-            assert token_chunks(lengths, batch, 6000, 16) == dataloader.token_chunks(old_items, batch, 16, 6000)
-
-    rows = synthetic_rows()
-    old = prompts.Prompt(encoder.tokenizer)
-    for joint in (False, True):
-        new_items = build_items(rows, encoder, 300, seed=1, json_aug=0.5, joint=joint)[0]
-        legacy_items = dataloader.build_items(rows, old, 300, 1, 0.5, joint=joint)[0]
-        for start in range(0, len(new_items), 7):
-            new, old_batch = collate(new_items[start:start + 7], 5), dataloader.collate(legacy_items[start:start + 7], 5)
-            for name in ("input_ids", "attention_mask", "target", "option_mask"):
-                assert torch.equal(getattr(new, name), old_batch[name])
-            assert (new.seqs, new.reads, new.spans, new.qspans) == tuple(
-                old_batch[k] for k in ("seqs", "reads", "spans", "qspans"))

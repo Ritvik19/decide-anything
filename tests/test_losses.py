@@ -4,7 +4,6 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-from conftest import legacy
 from decide_anything.losses import entropy, log_probs, soft_cross_entropy
 
 LOGITS = torch.tensor([[2.0, 1.0, 0.0], [0.0, 0.0, 50.0]])
@@ -89,12 +88,3 @@ def test_errors():
         soft_cross_entropy(LOGITS, TARGET[:, :2], MASK)
     with pytest.raises(ValueError, match="reduction must be"):
         soft_cross_entropy(LOGITS, TARGET, MASK, "max")
-
-
-def test_matches_legacy():
-    old = legacy("losses")
-    for seed in range(5):
-        logits, target, mask = random_case(seed)
-        torch.testing.assert_close(soft_cross_entropy(logits, target, mask), old.soft_ce(logits, target, mask))
-        torch.testing.assert_close(log_probs(logits, mask, 1.7), old.log_probs(logits, mask, 1.7))
-        torch.testing.assert_close(entropy(target), old.entropy(target))

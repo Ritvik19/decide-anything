@@ -3,7 +3,7 @@ from typing import get_args
 
 import pytest
 
-from conftest import legacy, tokenizer
+from conftest import tokenizer
 from decide_anything.config import TemplateName
 from decide_anything.data.templates import MARKERS, SYSTEM_PROMPT, PromptTemplate, build_template
 
@@ -23,17 +23,6 @@ def test_names_match_config():
                                        ("ministral3", "plain")])
 def test_auto_detects_markers(key, name):
     assert build_template(tokenizer(key)).name == name
-
-
-@pytest.mark.parametrize("key", ["qwen3", "qwen35", "lfm3"])
-def test_matches_legacy_prompt(key):
-    tok = tokenizer(key)
-    old = legacy("prompts").Prompt(tok)
-    ids = build_template(tok).token_ids(tok)
-    assert ids.prefix == old.head
-    assert ids.state_close == [old.state_close]
-    assert ids.option_end == [old.option_end]
-    assert ids.answer == old.turn + old.text(old.assistant)
 
 
 def test_special_markers_are_single_tokens():

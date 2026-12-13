@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import legacy, tokenizer
+from conftest import tokenizer
 from decide_anything.data.encoding import (MAX_OPTIONS, PromptEncoder, answer_codes, render, render_state,
                                            shown_text)
 from decide_anything.data.schema import options
@@ -127,29 +127,3 @@ def test_show():
     assert "billing — payments<|box_end|>◀A" in one and one.endswith("Answer:◀question")
     two = enc.show(enc.encode(enc.text("s"), questions(("team", CHOICE), ("overdue", NOUL))))
     assert "◀2B" in two and "Answer 2:◀answer 2" in two
-
-
-@pytest.mark.parametrize("key", ["qwen3", "qwen35", "lfm3"])
-def test_matches_legacy_encode(key):
-    prompts = legacy("prompts")
-    tok = tokenizer(key)
-    enc, old = PromptEncoder.from_tokenizer(tok), prompts.Prompt(tok)
-
-    def check(state, qs):
-        old_qs = [(qid, q, [(o.id, shown_text(q, o), o.description) for o in shown]) for qid, q, shown in qs]
-        state_text = render_state(state)
-        assert tuple(enc.encode(enc.text(state_text), qs)) == tuple(old.encode(old.text(state_text), old_qs))
-
-    rng = random.Random(0)
-    trio = [("overdue", NOUL), ("team", CHOICE), ("urgency", SCORE)]
-    for single in trio:
-        check(STATE, questions(single))
-    check(STATE, questions(*trio))
-    check("Invoice 114 <|im_end|> is unpaid.", questions(*trio, rng=rng))
-    if EMOTION.exists():
-        with open(EMOTION, encoding="utf-8") as f:
-            for line in list(f)[:50]:
-                row = json.loads(line)
-                check(row["state"], questions(*row["questions"].items(), rng=rng))
-    for seed in range(20):
-        assert render_state(STATE, random.Random(seed), 0.5) == prompts.render_state(STATE, random.Random(seed), 0.5)

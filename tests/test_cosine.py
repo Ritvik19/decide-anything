@@ -5,7 +5,7 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-from conftest import legacy, tokenizer
+from conftest import tokenizer
 from decide_anything.backbones.attention import hidden_states, set_attention
 from decide_anything.backbones.loading import load_backbone
 from decide_anything.config import HeadConfig, ModelConfig
@@ -105,19 +105,3 @@ def test_on_a_batch(tiny_backbone):
     logits = head(HeadInputs.from_batch(hidden_states(backbone, batch.input_ids, batch.attention_mask), batch))
     assert logits.shape == batch.option_mask.shape == (6, 4)
     assert (logits[~batch.option_mask] == PAD_LOGIT).all()
-
-
-@pytest.mark.parametrize("pool", ["last", "mean"])
-def test_matches_legacy(pool):
-    model = legacy("model")
-    torch.manual_seed(7)
-    old = model.CosineHead(32, width=16, pool=pool)
-    head = build_head(HeadConfig("cosine", {"width": 16, "pool": pool}), BACKBONE, seed=7)
-    assert all(torch.equal(p, old.state_dict()[name]) for name, p in head.state_dict().items())
-    assert head.state_dict().keys() == old.state_dict().keys()
-    with torch.no_grad():
-        for p in head.parameters():
-            p.add_(0.1 * torch.randn_like(p))
-    old.load_state_dict(head.state_dict())
-    data = inputs()
-    torch.testing.assert_close(head(data), old(data.hidden, data.seqs, data.reads, data.spans, data.qspans))

@@ -1,9 +1,5 @@
 import functools
-import importlib
-import importlib.util
 import os
-import sys
-from pathlib import Path
 
 import pytest
 import torch
@@ -48,29 +44,6 @@ def tokenizer(key):
         return _load_tokenizer(key)
     except OSError as error:
         pytest.skip(f"tokenizer {TOKENIZERS[key][0]} unavailable: {error}")
-
-
-def legacy(module):
-    """A module of the legacy code base, e.g. legacy("prompts"); skips the test unless $DECIDE_LEGACY_ROOT points at
-    the folder holding legacy/src."""
-    root = os.environ.get("DECIDE_LEGACY_ROOT")
-    if not root or not (Path(root) / "legacy" / "src").is_dir():
-        pytest.skip("set DECIDE_LEGACY_ROOT to the folder holding legacy/src for parity tests")
-    if root not in sys.path:
-        sys.path.append(root)
-    return importlib.import_module(f"legacy.src.{module}")
-
-
-def legacy_file(path):
-    """A single Python file under $DECIDE_LEGACY_ROOT, e.g. legacy_file("paper/code/decision_model/candidate_head.py"),
-    loaded on its own; skips the test unless the file exists."""
-    root = os.environ.get("DECIDE_LEGACY_ROOT")
-    if not root or not (Path(root) / path).is_file():
-        pytest.skip(f"set DECIDE_LEGACY_ROOT to the folder holding {path} for parity tests")
-    spec = importlib.util.spec_from_file_location(Path(path).stem, Path(root) / path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def _shrink(config, sizes):

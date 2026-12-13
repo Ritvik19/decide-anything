@@ -1,10 +1,8 @@
 import math
-import random
 
 import pytest
 import torch
 
-from conftest import legacy
 from decide_anything.inference import ScoredQuestion
 from decide_anything.metrics import METRICS, compute_metrics, expected_calibration_error
 
@@ -57,25 +55,6 @@ def test_compute_metrics():
     assert hot["accuracy"] == m["accuracy"] and hot["by_type"]["noul"] == m["by_type"]["noul"]
     assert hot["by_type"]["choice"]["nll"] == pytest.approx(
         float(-torch.log_softmax(torch.tensor([0.0, 0.5, 0.0]), -1)[2] - torch.log_softmax(torch.tensor([0.0, 0.0, 1.5]), -1)[2]) / 2)
-
-
-def test_matches_legacy_metrics():
-    old = legacy("evaluate")
-    rng = random.Random(0)
-    torch.manual_seed(0)
-    scored = []
-    for i in range(300):
-        n = rng.randint(2, 6)
-        target = None
-        if rng.random() < 0.3:
-            weights = [rng.random() for _ in range(n)]
-            target = [w / sum(weights) for w in weights]
-        scored.append(question(i // 3, rng.randrange(3), (3 * torch.randn(n)).tolist(),
-                               label=None if target else rng.randrange(n), target=target))
-    temperatures = {0: 1.3, 1: 0.7, 2: 2.5}
-    expected = old.metrics([{"row": q.row, "qtype": q.qtype, "label": q.label, "target": q.target, "logits": q.logits}
-                            for q in scored], temperatures)
-    assert_metrics_close(compute_metrics(scored, temperatures), expected, rel=1e-5)
 
 
 def test_errors():

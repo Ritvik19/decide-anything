@@ -1,10 +1,9 @@
-import json
 import random
 from pathlib import Path
 
 import pytest
 
-from conftest import legacy, tokenizer
+from conftest import tokenizer
 from decide_anything.data.encoding import PromptEncoder, render_state
 from decide_anything.data.items import build_items, count_questions, row_items, shown_options
 from decide_anything.data.schema import QUESTION_TYPES, options
@@ -129,39 +128,3 @@ def test_without_gold(encoder):
 def test_row_ids(encoder):
     items, _ = build_items([{**row(), "id": None}, {**row(), "id": 5}], encoder, 4096)
     assert [item.id for item in items] == ["row-0"] * 3 + ["5"] * 3 and [item.row for item in items] == [0] * 3 + [1] * 3
-
-
-def synthetic_rows(n=40):
-    rng = random.Random(0)
-    rows = []
-    for i in range(n):
-        state = {f"field_{k}": " ".join(rng.choice(["alpha", "beta", "gamma", "delta"]) for _ in range(rng.randint(1, 60)))
-                 for k in range(rng.randint(1, 5))}
-        gold = {"overdue": rng.random() < 0.5, "team": rng.choice(list(CHOICE["criteria"])),
-                "urgency": {"0": 0.2, "1": 0.5, "2": 0.3}}
-        rows.append(row(f"s{i}", state, **gold))
-    return rows
-
-
-@pytest.mark.parametrize("key", ["qwen3", "lfm3"])
-def test_matches_legacy_build_items(key):
-    dataloader, prompts = legacy("dataloader"), legacy("prompts")
-    tok = tokenizer(key)
-    enc, old = PromptEncoder.from_tokenizer(tok), prompts.Prompt(tok)
-
-    def as_legacy(item):
-        return {"id": item.id, "row": item.row, "ids": list(item.ids), "questions": [
-            {"qid": q.qid, "read": q.read, "spans": q.spans, "qspan": q.qspan, "target": q.target, "label": q.label,
-             "qtype": q.qtype, "option_ids": q.option_ids} for q in item.questions]}
-
-    datasets = [synthetic_rows()]
-    if EMOTION.exists():
-        with open(EMOTION, encoding="utf-8") as f:
-            datasets.append([json.loads(line) for line in list(f)[:100]])
-    for rows in datasets:
-        for joint in (False, True):
-            for seed, json_aug, max_length in ((None, 0.0, 4096), (1, 0.5, 4096), (2, 1.0, 300), (3, 0.3, 250)):
-                new_items, new_dropped = build_items(rows, enc, max_length, seed=seed, json_aug=json_aug, joint=joint)
-                old_items, old_dropped = dataloader.build_items(rows, old, max_length, seed, json_aug, joint=joint)
-                assert new_dropped == old_dropped
-                assert [as_legacy(item) for item in new_items] == [{**it, "ids": list(it["ids"])} for it in old_items]

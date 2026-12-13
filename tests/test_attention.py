@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from conftest import legacy, tokenizer
+from conftest import tokenizer
 from decide_anything.backbones.attention import (full_attention_layers, get_attention, hidden_states, noncausal_masks,
                                                  set_attention)
 from decide_anything.backbones.loading import decoder_layers, load_backbone, text_model
@@ -125,18 +125,3 @@ def test_unsupported_layer_type():
     model = SimpleNamespace(config=SimpleNamespace(layer_types=["chunked_attention"]))
     with pytest.raises(ValueError, match="chunked_attention"):
         noncausal_masks(model, torch.zeros(1, 3, 8), torch.ones(1, 3, dtype=torch.long))
-
-
-@pytest.mark.parametrize("key", ["qwen3", "qwen35", "lfm3", "lfm2"])
-def test_matches_legacy(tiny_backbone, key):
-    model = legacy("model")
-    backbone, tok = setup(tiny_backbone, key, "noncausal")
-    input_ids, attention_mask = encode(tok, TEXTS)
-    old_backbone, _ = setup(tiny_backbone, key)
-    assert model.set_attention(old_backbone, "noncausal") == len(FULL_LAYERS[key])
-    tm = model.text_model_of(old_backbone)
-    with torch.no_grad():
-        embeds = tm.embed_tokens(input_ids)
-        old = tm(inputs_embeds=embeds, attention_mask=model.noncausal_masks(tm, embeds, attention_mask),
-                 use_cache=False).last_hidden_state
-    assert torch.equal(run(backbone, input_ids, attention_mask), old)

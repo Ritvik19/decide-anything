@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from conftest import legacy, tokenizer
+from conftest import tokenizer
 from decide_anything.backbones.attention import hidden_states, set_attention
 from decide_anything.backbones.loading import load_backbone
 from decide_anything.backbones.lora import add_lora
@@ -140,22 +140,3 @@ def test_head_must_be_a_decision_head(tiny_backbone):
     backbone = load_backbone(ModelConfig(name=str(tiny_backbone("qwen3")), device="cpu"))
     with pytest.raises(ValueError, match="head must be a DecisionHead, got Linear"):
         DecisionModel(backbone, torch.nn.Linear(2, 2), tokenizer("qwen3"))
-
-
-@pytest.mark.parametrize("attention", ["causal", "noncausal"])
-def test_matches_legacy(tiny_backbone, attention):
-    old = legacy("model")
-    folder = tiny_backbone("qwen3")
-    model = make(folder, attention=attention)
-    head = old.CosineHead(64, 256)
-    head.load_state_dict(model.head.state_dict())
-    decision = old.DecisionModel(load_backbone(ModelConfig(name=str(folder), device="cpu")), head, attention)
-    batch = batch_for(model.tokenizer)
-    with torch.no_grad():
-        expected = decision({"input_ids": batch.input_ids, "attention_mask": batch.attention_mask, "seqs": batch.seqs,
-                             "reads": batch.reads, "spans": batch.spans, "qspans": batch.qspans})
-        torch.testing.assert_close(model(batch), expected)
-    model.prepare_training()
-    old.prepare_training(decision)
-    assert ({n for n, p in model.named_parameters() if p.requires_grad}
-            == {n for n, p in decision.named_parameters() if p.requires_grad})

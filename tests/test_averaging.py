@@ -5,13 +5,9 @@ import pytest
 import torch
 from safetensors.torch import load_file
 
-from conftest import legacy, tokenizer
 from decide_anything.averaging import average
-from decide_anything.backbones.loading import load_backbone
-from decide_anything.backbones.lora import add_lora
 from decide_anything.checkpoint import (ADAPTER_FILES, CONFIG_FILE, HEAD_FILE, OPTIMIZER_FILE, UNCALIBRATED, merge,
                                         save_optimizer)
-from decide_anything.config import LoraConfig, ModelConfig
 from decide_anything.inference import Predictor
 from decide_anything.modeling import DecisionModel
 from decide_anything.optim import build_optimizer
@@ -77,31 +73,6 @@ def test_average_lora_models(tiny_backbone, tmp_path):
     heads = [load_file(str(p / HEAD_FILE)) for p in (*paths, tmp_path / "avg")]
     assert all(torch.equal(heads[2][k], (heads[0][k] + heads[1][k]) / 2) for k in heads[0])
     assert DecisionModel.from_pretrained(tmp_path / "avg", device="cpu").config.temperatures == UNCALIBRATED
-
-
-@pytest.mark.parametrize("lora", [False, True])
-def test_matches_legacy_average(tiny_backbone, tmp_path, lora):
-    checkpoint, old, prompts, old_average = legacy("checkpoint"), legacy("model"), legacy("prompts"), legacy("average")
-    folder = tiny_backbone("qwen3")
-    paths = []
-    for i in range(2):
-        backbone = load_backbone(ModelConfig(name=str(folder), device="cpu"))
-        if lora:
-            backbone = add_lora(backbone, LoraConfig(r=4), seed=1)
-        decision = perturb(old.DecisionModel(backbone, old.CosineHead(64, 32), "noncausal"), seed=i)
-        run = SimpleNamespace(model=SimpleNamespace(name=str(folder), revision=None),
-                              data=SimpleNamespace(questions="joint"))
-        checkpoint.save(decision, prompts.Prompt(tokenizer("qwen3")), tmp_path / f"old{i}", run, {0: 1.0, 1: 1.0, 2: 1.0})
-        paths.append(tmp_path / f"old{i}")
-    old_average.average(paths, tmp_path / "legacy-avg")
-    average(paths, tmp_path / "avg")
-    names = [*ADAPTER_FILES[1:], HEAD_FILE] if lora else ["model.safetensors", HEAD_FILE]
-    for name in names:
-        expected, got = load_file(str(tmp_path / "legacy-avg" / name)), load_file(str(tmp_path / "avg" / name))
-        assert expected.keys() == got.keys() and all(torch.equal(expected[k], got[k]) for k in expected)
-    expected = DecisionModel.from_pretrained(tmp_path / "legacy-avg", device="cpu")
-    got = DecisionModel.from_pretrained(tmp_path / "avg", device="cpu")
-    assert got.config.template == expected.config.template and got.head.config == expected.head.config
 
 
 def test_replaces_an_earlier_average(tiny_backbone, tmp_path):

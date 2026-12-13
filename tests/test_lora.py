@@ -1,10 +1,9 @@
-from types import SimpleNamespace
 
 import pytest
 import torch
 import torch.nn as nn
 
-from conftest import legacy, tokenizer
+from conftest import tokenizer
 from decide_anything.backbones.attention import get_attention, hidden_states, set_attention
 from decide_anything.backbones.loading import decoder_layers, load_backbone, text_model
 from decide_anything.backbones.lora import add_lora, default_targets, is_lora, lora_modules, merge_lora
@@ -140,14 +139,3 @@ def test_merge(tiny_backbone, key):
     assert not is_lora(merged) and type(merged).__name__ == type(backbone).__name__
     assert not any("lora_" in name for name in merged.state_dict()) and get_attention(merged) == "noncausal"
     torch.testing.assert_close(run(merged, tok), trained, rtol=1e-4, atol=1e-4)
-
-
-@pytest.mark.parametrize("key", ["qwen3", "qwen35", "smollm2"])
-def test_matches_legacy(tiny_backbone, key):
-    model = legacy("model")
-    ours = add_lora(load(tiny_backbone, key)[0], LoraConfig(r=8, alpha=16), seed=3)
-    old = model.add_lora(load(tiny_backbone, key)[0], SimpleNamespace(r=8, alpha=16, targets=None), 3)
-    assert lora_modules(ours) == lora_modules(old)
-    old_pairs = pairs(old)
-    assert old_pairs.keys() == pairs(ours).keys()
-    assert all(torch.equal(p, old_pairs[name]) for name, p in pairs(ours).items())

@@ -42,7 +42,7 @@ def average(folders: Sequence[str | Path], out: str | Path) -> dict[str, Any]:
     """Average saved decision models, full or LoRA (not mixed), into a new saved folder.
 
     Args:
-        folders: Two or more folders saved by `DecisionModel.save_pretrained` (or by the legacy code).
+        folders: Two or more folders saved by `DecisionModel.save_pretrained`.
         out: The folder to write. A model saved there before is replaced; other files stay.
 
     Returns:

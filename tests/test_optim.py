@@ -6,7 +6,6 @@ import pytest
 import torch
 import torch.nn as nn
 
-from conftest import legacy
 from decide_anything.config import TrainConfig
 from decide_anything.optim import (GROUP_NAMES, MasterAdamW, StepPlan, build_optimizer, build_scheduler, lr_factor,
                                    parameter_groups, step_plan)
@@ -51,16 +50,6 @@ def test_parameter_groups(tiny_backbone, key):
     assert all("norm" in names[id(p)] or "bias" in names[id(p)] or "A_log" in names[id(p)]
                for p in groups[0]["params"])
     assert sum(len(g["params"]) for g in groups) == sum(p.requires_grad for p in model.parameters())
-
-
-@pytest.mark.parametrize("key", ["qwen3", "qwen35", "lfm3"])
-def test_parameter_groups_match_legacy(tiny_backbone, key):
-    old = legacy("optim")
-    model = make(tiny_backbone(key), key)
-    model.prepare_training()
-    ours = [[id(p) for p in g["params"]] for g in parameter_groups(model, 1e-5, 1e-3, 0.1)]
-    theirs = [[id(p) for p in g["params"]] for g in old.param_groups(model, 1e-5, 1e-3, 0.1)]
-    assert ours == theirs
 
 
 def test_bf16_updates_are_kept():
@@ -156,14 +145,6 @@ def test_vectors_do_not_decay_whatever_their_names():
     assert "body.1.weight" in groups["backbone_no_decay"]
 
 
-def test_matches_legacy_optimizer():
-    old = legacy("optim")
-    model, reference = Tiny(), Tiny()
-    train(model, MasterAdamW(parameter_groups(model, 1e-3, 1e-2, 0.1), betas=(0.9, 0.999), eps=1e-8), 5)
-    train(reference, old.MasterAdamW(parameter_groups(reference, 1e-3, 1e-2, 0.1), betas=(0.9, 0.999), eps=1e-8), 5)
-    assert all(torch.equal(a, b) for a, b in zip(model.parameters(), reference.parameters()))
-
-
 def test_lr_factor():
     assert [lr_factor("cosine", s, 4, 14) for s in (0, 3, 4, 9, 14)] == pytest.approx([0.25, 1.0, 1.0, 0.5, 0.0])
     assert lr_factor("linear", 9, 4, 14) == pytest.approx(0.5)
@@ -172,10 +153,6 @@ def test_lr_factor():
     assert lr_factor("cosine", 20, 4, 14) == 0.0
     with pytest.raises(ValueError, match="unknown lr_schedule 'step'"):
         lr_factor("step", 5, 4, 14)
-    old = legacy("optim")
-    for schedule in ("constant", "cosine", "linear", "1-sqrt"):
-        assert [lr_factor(schedule, s, 10, 100) for s in range(100)] == \
-               pytest.approx([old.lr_factor(schedule, s, 10, 100) for s in range(100)])
 
 
 def test_step_plan():
