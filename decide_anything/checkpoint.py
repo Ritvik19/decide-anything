@@ -217,7 +217,7 @@ def save(
     require(lora is None or Path(lora["base"]).resolve() != folder.resolve(),
             f"{folder} holds the backbone under the LoRA adapters; save them to another folder")
     folder.mkdir(parents=True, exist_ok=True)
-    _clear(folder)
+    clear_saved(folder)
     backbone.save_pretrained(folder)
     tokenizer.save_pretrained(folder)
     save_file({name: t.detach().cpu().contiguous() for name, t in head.state_dict().items()}, str(folder / HEAD_FILE))
@@ -314,8 +314,13 @@ def load_optimizer_state(folder: str | Path) -> dict[str, Any]:
     return torch.load(path, map_location="cpu", weights_only=True)
 
 
-def _clear(folder: Path) -> None:
-    # Removed rather than overwritten: weights still memory-mapped from these files stay intact.
+def clear_saved(folder: str | Path) -> None:
+    """Remove the files of a saved model from `folder`: its config, head, optimizer state and weights of either kind.
+
+    Other files stay. The files are unlinked rather than overwritten, so weights still memory-mapped from them stay
+    intact.
+    """
+    folder = Path(folder)
     stale = [folder / CONFIG_FILE, folder / HEAD_FILE, folder / OPTIMIZER_FILE, folder / "model.safetensors.index.json",
              *(folder / name for name in ADAPTER_FILES), *folder.glob("model*.safetensors")]
     for path in stale:
