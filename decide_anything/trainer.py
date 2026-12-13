@@ -25,6 +25,7 @@ from typing import Any
 
 import torch
 
+from .calibration import CALIB_SET, CalibrationResult, calibrate
 from .callbacks import Callback, CallbackList, TrainerState, default_callbacks
 from .checkpoint import UNCALIBRATED, load_optimizer_state, save_optimizer
 from .config import DecisionConfig
@@ -32,7 +33,7 @@ from .data.batching import collate, length_grouped_batches, pad_token_id, token_
 from .data.encoding import PromptEncoder
 from .data.io import load_rows
 from .data.items import Item, build_items, count_questions
-from .data.schema import Row
+from .data.schema import QUESTION_TYPES, Row
 from .evaluation import evaluate, flatten_metrics
 from .losses import soft_cross_entropy
 from .metrics import Metrics
@@ -67,6 +68,7 @@ class DecisionTrainer:
         >>> config = DecisionConfig.load("configs/tiny.yaml")
         >>> with DecisionTrainer(DecisionModel.from_config(config), config) as trainer:
         ...     trainer.train()
+        ...     trainer.calibrate()
         ...     trainer.save_model()
         ...     trainer.evaluate()
     """
@@ -102,7 +104,7 @@ class DecisionTrainer:
         """Run the optimizer steps of the step plan (`optim.step_plan`), or until a callback sets `state.should_stop`.
 
         Afterwards the model is in eval mode with uncalibrated temperatures, since those fitted before training no
-        longer apply.
+        longer apply; `calibrate` fits new ones.
 
         Returns:
             The final state, with every step's numbers in `log_history`.
@@ -160,6 +162,26 @@ class DecisionTrainer:
             self.model.eval()
         self.optimizer = optimizer if t.save_optimizer else None
         return state
+
+    def calibrate(self, rows: Iterable[Row] | None = None) -> CalibrationResult:
+        """Fit the model's temperatures on held-out rows (`calibration.calibrate`) and pass them to `on_evaluate`.
+
+        The metrics passed are "temperature/<type>", and the held-out questions' metrics before ("calib_before/...")
+        and after ("calib/...").
+
+        Args:
+            rows: Held-out labelled rows. None reads `config.data.calib`.
+
+        Returns:
+            The calibration result.
+        """
+        result = calibrate(self.model, self.config, rows)
+        metrics = {f"temperature/{QUESTION_TYPES[t]}": value for t, value in sorted(result.temperatures.items())}
+        metrics.update(flatten_metrics({f"{CALIB_SET}_before": result.before,
+                                        CALIB_SET: {**result.after,
+                                                    "missing_above_max_length": result.missing_above_max_length}}))
+        self.callbacks.on_evaluate(self.state, metrics)
+        return result
 
     def evaluate(self, eval_sets: Mapping[str, Iterable[Row]] | None = None) -> dict[str, Metrics]:
         """Evaluate the model at its temperatures (`evaluation.evaluate`) and pass the metrics to `on_evaluate`.

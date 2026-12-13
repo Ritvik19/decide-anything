@@ -79,13 +79,7 @@ def compute_metrics(
     require(all(q.label is not None and q.target is not None for q in scored),
             "metrics need gold answers: score the rows with require_gold=True")
     temperatures = temperatures or {}
-    width = max(len(q.option_ids) for q in scored)
-    logits = torch.full((len(scored), width), PAD_LOGIT)
-    target = torch.zeros(len(scored), width)
-    option_mask = torch.zeros(len(scored), width, dtype=torch.bool)
-    for i, q in enumerate(scored):
-        n = len(q.option_ids)
-        logits[i, :n], target[i, :n], option_mask[i, :n] = q.logits, torch.tensor(q.target), True
+    logits, target, option_mask = stack_questions(scored)
     temperature = torch.tensor([float(temperatures.get(q.qtype, 1.0)) for q in scored])
     lp = log_probs(logits, option_mask, temperature)
     per_question = {
@@ -99,6 +93,25 @@ def compute_metrics(
     out = _summary(per_question, torch.ones(len(scored), dtype=torch.bool), bins)
     out["by_type"] = {QUESTION_TYPES[t]: _summary(per_question, qtypes == t, bins) for t in sorted(set(qtypes.tolist()))}
     return out
+
+
+def stack_questions(scored: Sequence[ScoredQuestion]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Scored questions as padded tensors, the layout of `losses`.
+
+    Returns:
+        Logits, targets and option masks, each `[questions, max options]`: `PAD_LOGIT`, 0 and False past each
+        question's options, and an all-zero target for a question without a gold answer.
+    """
+    width = max((len(q.option_ids) for q in scored), default=0)
+    logits = torch.full((len(scored), width), PAD_LOGIT)
+    target = torch.zeros(len(scored), width)
+    option_mask = torch.zeros(len(scored), width, dtype=torch.bool)
+    for i, q in enumerate(scored):
+        n = len(q.option_ids)
+        logits[i, :n], option_mask[i, :n] = q.logits, True
+        if q.target is not None:
+            target[i, :n] = torch.tensor(q.target)
+    return logits, target, option_mask
 
 
 def _summary(per_question: dict[str, Any], selected: torch.Tensor, bins: int) -> dict[str, float | int]:
