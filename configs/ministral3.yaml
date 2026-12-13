@@ -1,0 +1,38 @@
+#   Hub id                                         LoRA LR
+#   mistralai/Ministral-3-3B-Instruct-2512-BF16    1e-4
+#   mistralai/Ministral-3-8B-Instruct-2512-BF16    1e-4
+#   mistralai/Ministral-3-14B-Instruct-2512-BF16   1e-4
+
+output_dir: runs/paper/ministral-3-8b
+
+model:
+  name: mistralai/Ministral-3-8B-Instruct-2512-BF16
+  revision: f6fae9795746f63c9be8344932f01275f3c63734
+  attention: causal
+  lora:
+    r: 32
+    alpha: 64
+
+head:
+  kind: cosine
+  args:
+    pool: last
+    width: 256
+
+data:
+  train: data/emotion/train.jsonl
+  calib: data/emotion/validation.jsonl
+  eval:
+    emotion_test: data/emotion/test.jsonl
+  questions: joint
+  max_length: 8192
+  json_aug: 0
+
+train:
+  epochs: 1
+  lr: 1e-4
+  head_lr: 1e-3
+  warmup_ratio: 0.05
+  batch_size: 32
+  grad_accum: 1
+  chunk_tokens: 16384

@@ -1,0 +1,39 @@
+#   Hub id                  LoRA LR
+#   google/gemma-4-E2B-it   2e-4
+#   google/gemma-4-E4B-it   2e-4
+#   google/gemma-4-12B-it   3e-5
+#   google/gemma-4-31B-it   3e-5
+
+output_dir: runs/paper/gemma-4-12b
+
+model:
+  name: google/gemma-4-12B-it
+  revision: 707f0a3b8a3c7ad586ed01e27eafbad8a27dd0f7
+  attention: causal
+  lora:
+    r: 32
+    alpha: 64
+
+head:
+  kind: cosine
+  args:
+    pool: last
+    width: 256
+
+data:
+  train: data/emotion/train.jsonl
+  calib: data/emotion/validation.jsonl
+  eval:
+    emotion_test: data/emotion/test.jsonl
+  questions: joint
+  max_length: 8192
+  json_aug: 0
+
+train:
+  epochs: 1
+  lr: 3e-5
+  head_lr: 1e-3
+  warmup_ratio: 0.05
+  batch_size: 32
+  grad_accum: 1
+  chunk_tokens: 16384
