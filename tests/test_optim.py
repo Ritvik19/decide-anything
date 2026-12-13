@@ -111,6 +111,20 @@ def test_clip_grad_norm():
     assert total == pytest.approx(1.0, rel=1e-4)
 
 
+def test_remove_hooks():
+    model = Tiny()
+    optimizer = MasterAdamW(model.parameters(), lr=1e-3)
+    optimizer.remove_hooks()
+    model(torch.randn(4, 8)).sum().backward()
+    assert all(p.grad is not None and p.grad.dtype == torch.bfloat16 for p, _ in optimizer.pairs)
+    assert all(m.grad is None for _, m in optimizer.pairs)
+    second = MasterAdamW(model.parameters(), lr=1e-3)
+    second.zero_grad()
+    model(torch.randn(4, 8)).sum().backward()
+    assert all(p.grad is None and m.grad is not None for p, m in second.pairs)
+    assert len(optimizer.pairs) == 6 and len(optimizer.state_dict()["masters"]) == 8
+
+
 def test_state_dict_continues_exactly():
     model = Tiny()
     optimizer = MasterAdamW(model.parameters(), lr=1e-3)
@@ -171,6 +185,8 @@ def test_step_plan():
     assert step_plan(2000, TrainConfig(batch_size=8, grad_accum=2, max_steps=50, warmup_steps=5)) == (50, 5, 125)
     with pytest.raises(ValueError, match="8 sequences are fewer than one step of 8 x 2"):
         step_plan(8, config)
+    with pytest.raises(ValueError, match="8 sequences are fewer than one step of 8 x 2"):
+        step_plan(8, TrainConfig(batch_size=8, grad_accum=2, max_steps=5))
 
 
 def test_scheduler():

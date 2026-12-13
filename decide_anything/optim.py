@@ -16,6 +16,7 @@ from typing import Any, NamedTuple
 
 import torch
 import torch.nn as nn
+from torch.utils.hooks import RemovableHandle
 
 from .config import LrSchedule, TrainConfig
 from .utils import require
@@ -67,6 +68,7 @@ class MasterAdamW(torch.optim.AdamW):
         if groups and not isinstance(groups[0], dict):
             groups = [{"params": groups}]
         self.pairs: list[tuple[nn.Parameter, torch.Tensor]] = []
+        self._hooks: list[RemovableHandle] = []
         master_groups = []
         for group in groups:
             masters = []
@@ -75,7 +77,7 @@ class MasterAdamW(torch.optim.AdamW):
                     masters.append(parameter)
                     continue
                 master = parameter.detach().float().clone().requires_grad_(True)
-                parameter.register_post_accumulate_grad_hook(self._move_grad(master))
+                self._hooks.append(parameter.register_post_accumulate_grad_hook(self._move_grad(master)))
                 self.pairs.append((parameter, master))
                 masters.append(master)
             master_groups.append({**group, "params": masters})
@@ -111,6 +113,16 @@ class MasterAdamW(torch.optim.AdamW):
         for parameter, master in self.pairs:
             parameter.copy_(master)
         return loss
+
+    def remove_hooks(self) -> None:
+        """Stop moving the parameters' gradients into the masters.
+
+        Call it when training is over: the parameters' gradients stay on them again, so another optimizer can train
+        them. `state_dict` still works; `step` no longer sees new gradients.
+        """
+        for hook in self._hooks:
+            hook.remove()
+        self._hooks = []
 
     def zero_grad(self, set_to_none: bool = True) -> None:
         """Clear the masters' gradients and any gradient left on their parameters."""
@@ -174,9 +186,9 @@ def step_plan(num_sequences: int, config: TrainConfig) -> StepPlan:
         ValueError: If the data is smaller than one step.
     """
     per_epoch = math.ceil(num_sequences / config.batch_size) // config.grad_accum
+    require(per_epoch > 0, f"{num_sequences} sequences are fewer than one step of {config.batch_size} x "
+                           f"{config.grad_accum}")
     total = config.max_steps or config.epochs * per_epoch
-    require(total > 0, f"{num_sequences} sequences are fewer than one step of {config.batch_size} x "
-                       f"{config.grad_accum}")
     warmup = config.warmup_steps if config.warmup_steps is not None else round(total * config.warmup_ratio)
     return StepPlan(total, min(warmup, total), per_epoch)
 
