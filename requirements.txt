@@ -1,0 +1,6 @@
+torch>=2.6
+transformers>=5.27
+peft>=0.22
+safetensors>=0.5
+pyyaml>=6.0
+datasets>=3.0
