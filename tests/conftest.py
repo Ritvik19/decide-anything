@@ -1,5 +1,6 @@
 import functools
 import importlib
+import importlib.util
 import os
 import sys
 from pathlib import Path
@@ -49,6 +50,18 @@ def legacy(module):
     if root not in sys.path:
         sys.path.append(root)
     return importlib.import_module(f"legacy.src.{module}")
+
+
+def legacy_file(path):
+    """A single Python file under $DECIDE_LEGACY_ROOT, e.g. legacy_file("paper/code/decision_model/candidate_head.py"),
+    loaded on its own; skips the test unless the file exists."""
+    root = os.environ.get("DECIDE_LEGACY_ROOT")
+    if not root or not (Path(root) / path).is_file():
+        pytest.skip(f"set DECIDE_LEGACY_ROOT to the folder holding {path} for parity tests")
+    spec = importlib.util.spec_from_file_location(Path(path).stem, Path(root) / path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 @pytest.fixture(scope="session")
