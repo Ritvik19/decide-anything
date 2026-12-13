@@ -13,7 +13,7 @@ def load(*overrides):
 
 def test_defaults():
     cfg = DecisionConfig()
-    assert cfg.model.attention == "causal"
+    assert cfg.model.attention is None
     assert cfg.model.lora is None
     assert cfg.head.kind == "cosine"
     assert cfg.data.template == "auto"

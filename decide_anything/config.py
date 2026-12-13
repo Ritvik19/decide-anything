@@ -43,11 +43,12 @@ class ModelConfig:
     """The backbone: which causal LM, how it reads, where it runs and what trains.
 
     Attributes:
-        name: A Hugging Face Hub model id or a local folder (a causal LM, or a saved decision model to continue).
+        name: A Hugging Face Hub model id or a local folder: a causal LM, or a saved decision model to continue (its
+            head, template and LoRA adapters are kept).
         revision: Hub commit, branch or tag to load. Ignored for local folders.
         trust_remote_code: Run modeling code shipped with the model's repository.
         attention: "causal" reads left to right, as the LM was pretrained. "noncausal" lets every full-attention
-            layer read the whole sequence.
+            layer read the whole sequence. None reads as the saved model did when continuing one, else causally.
         dtype: Weight dtype. "auto" is bfloat16 on CUDA devices with native support, float32 elsewhere.
         device: "auto" (CUDA, then MPS, then CPU) or an explicit device such as "cuda:1".
         lora: LoRA settings. None fine-tunes the full backbone.
@@ -56,7 +57,7 @@ class ModelConfig:
     name: str = ""
     revision: str | None = None
     trust_remote_code: bool = False
-    attention: Attention = "causal"
+    attention: Attention | None = None
     dtype: Dtype = "auto"
     device: str = "auto"
     lora: LoraConfig | None = None
@@ -69,7 +70,8 @@ class HeadConfig:
     Attributes:
         kind: Name of a registered head, such as "cosine".
         args: Keyword arguments for that head's constructor, such as `{"pool": "mean", "width": 256}`. Checked
-            against the head's signature when the head is built.
+            against the head's signature when the head is built. When continuing a saved model, `kind` and any
+            `args` given must match its head.
     """
 
     kind: str = "cosine"
@@ -85,7 +87,8 @@ class DataConfig:
         calib: Held-out files for fitting temperatures.
         eval: Evaluation sets, by name.
         template: Prompt markers. "auto" uses the tokenizer family's reserved special tokens when it has them
-            ("qwen", "lfm3"), plain-text markers otherwise ("plain").
+            ("qwen", "lfm3"), plain-text markers otherwise ("plain"). When continuing a saved model, "auto" keeps
+            its template.
         questions: "separate" puts each question in its own sequence; "joint" packs a row's questions into one.
             None uses the saved model's setting when continuing from one, otherwise "separate".
         max_length: Training questions longer than this many tokens are dropped.

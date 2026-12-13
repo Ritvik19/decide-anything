@@ -43,7 +43,7 @@ def default_targets(backbone: nn.Module) -> str:
     return rf"{_LAYER_PATH.pattern}(?:.*\.)?(?:{'|'.join(map(re.escape, names))})"
 
 
-def add_lora(backbone: PreTrainedModel, config: LoraConfig, seed: int) -> peft.PeftModel:
+def add_lora(backbone: PreTrainedModel, config: LoraConfig, seed: int, revision: str | None = None) -> peft.PeftModel:
     """Add LoRA adapters to a backbone.
 
     The backbone's modules are adapted in place, so settings made on them before (such as `attention.set_attention`)
@@ -53,6 +53,8 @@ def add_lora(backbone: PreTrainedModel, config: LoraConfig, seed: int) -> peft.P
         backbone: A causal LM.
         config: Rank, scaling, dropout and targets (`config.targets`, else `default_targets`).
         seed: Seed for the initial `A` matrices. The global random state is left as it was.
+        revision: The backbone's Hub revision, recorded with the adapters (`peft_config.revision`) next to its name
+            (`peft_config.base_model_name_or_path`).
 
     Returns:
         The backbone wrapped as a peft model.
@@ -69,7 +71,7 @@ def add_lora(backbone: PreTrainedModel, config: LoraConfig, seed: int) -> peft.P
         target_modules=config.targets or default_targets(backbone),
     )
     with seeded(seed):
-        return peft.get_peft_model(backbone, peft_config)
+        return peft.get_peft_model(backbone, peft_config, revision=revision)
 
 
 def is_lora(backbone: nn.Module) -> bool:
