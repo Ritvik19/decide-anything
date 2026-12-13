@@ -7,7 +7,6 @@ output_dir: runs/paper/ministral-3-8b
 
 model:
   name: mistralai/Ministral-3-8B-Instruct-2512-BF16
-  revision: f6fae9795746f63c9be8344932f01275f3c63734
   attention: causal
   lora:
     r: 32
