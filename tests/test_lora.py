@@ -17,6 +17,8 @@ ADAPTED = {
     "lfm3": {"q_proj", "k_proj", "v_proj", "o_proj", "g_proj", "in_proj", "out_proj", "w1", "w2", "w3"},
     "lfm2": {"q_proj", "k_proj", "v_proj", "out_proj", "in_proj", "w1", "w2", "w3"},
     "smollm2": QWEN,
+    "gemma4": QWEN | {"per_layer_input_gate", "per_layer_projection"},
+    "ministral3": QWEN,
 }
 
 
@@ -48,7 +50,15 @@ def test_default_targets(tiny_backbone, key):
     names = lora_modules(adapted)
     assert {name.rsplit(".", 1)[-1] for name in names} == ADAPTED[key]
     assert len(names) == len(linear) and all(".layers." in name for name in names)
+    assert not any("tower" in name for name in names)
     assert "lm_head" not in default_targets(adapted.get_base_model())
+
+
+@pytest.mark.parametrize(("key", "path"), [("qwen3", r"model\.layers"), ("gemma4", r"model\.language_model\.layers"),
+                                           ("ministral3", r"model\.language_model\.layers")])
+def test_default_targets_are_anchored_at_the_decoder(tiny_backbone, key, path):
+    backbone, _ = load(tiny_backbone, key)
+    assert default_targets(backbone).startswith(path + r"\.\d+\.")
 
 
 @pytest.mark.parametrize("attention", ["causal", "noncausal"])
@@ -107,7 +117,10 @@ def test_errors(tiny_backbone):
     assert is_lora(adapted)
     with pytest.raises(ValueError, match="already has LoRA"):
         add_lora(adapted, LoraConfig(), seed=0)
-    without_linear = SimpleNamespace(get_decoder=lambda: SimpleNamespace(layers=nn.ModuleList([nn.LayerNorm(4)])))
+    decoder = nn.Module()
+    decoder.layers = nn.ModuleList([nn.LayerNorm(4)])
+    without_linear = nn.ModuleDict({"model": decoder})
+    without_linear.get_decoder = lambda: decoder
     with pytest.raises(ValueError, match="no linear layers"):
         default_targets(without_linear)
 

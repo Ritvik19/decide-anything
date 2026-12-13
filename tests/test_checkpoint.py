@@ -50,7 +50,7 @@ def assert_same_weights(a, b):
     assert all(torch.equal(sa[k], sb[k]) for k in sa)
 
 
-@pytest.mark.parametrize("key", ["qwen3", "qwen35"])
+@pytest.mark.parametrize("key", ["qwen3", "qwen35", "gemma4", "ministral3"])
 @pytest.mark.parametrize("lora", [False, True])
 def test_round_trip(tiny_backbone, tmp_path, key, lora):
     model = perturb(new_model(tiny_backbone(key), *(["model.lora.r=4"] if lora else [])))

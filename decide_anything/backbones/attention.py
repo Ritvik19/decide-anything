@@ -78,7 +78,8 @@ def noncausal_masks(
 
     Args:
         model: A decoder stack (`loading.text_model`).
-        inputs_embeds: Its input embeddings, `[batch, length, hidden]`.
+        inputs_embeds: Its input embeddings, `[batch, length, hidden]`. Only the shape's first two sizes, the dtype
+            and the device are read.
         attention_mask: 1 on tokens, 0 on padding, `[batch, length]`.
 
     Returns:
@@ -108,6 +109,9 @@ def noncausal_masks(
 def hidden_states(backbone: nn.Module, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> torch.Tensor:
     """Run the backbone's decoder stack in its current reading (`get_attention`).
 
+    The decoder always embeds `input_ids` itself: some families add more than the token embedding, such as Gemma 4's
+    per-layer embeddings of the token ids.
+
     Args:
         backbone: A causal LM, or a peft model wrapping one.
         input_ids: Token ids, `[batch, length]`, padded on the right.
@@ -119,6 +123,6 @@ def hidden_states(backbone: nn.Module, input_ids: torch.Tensor, attention_mask: 
     model = text_model(backbone)
     if get_attention(backbone) == "causal":
         return model(input_ids=input_ids, attention_mask=attention_mask, use_cache=False).last_hidden_state
-    embeds = model.get_input_embeddings()(input_ids)
-    masks = noncausal_masks(model, embeds, attention_mask)
-    return model(inputs_embeds=embeds, attention_mask=masks, use_cache=False).last_hidden_state
+    shape_only = torch.empty(*input_ids.shape, 0, dtype=model.dtype, device=input_ids.device)
+    masks = noncausal_masks(model, shape_only, attention_mask)
+    return model(input_ids=input_ids, attention_mask=masks, use_cache=False).last_hidden_state

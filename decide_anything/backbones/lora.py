@@ -4,8 +4,9 @@ Next to each adapted linear layer `W` sits a trainable pair `A` (`[r, in]`) and 
 computes `W x + (alpha / r) B A x`. `A` starts random and `B` starts at zero, so before training the adapted backbone
 computes exactly what the backbone does. Only the pairs train, which keeps the optimizer state small.
 
-Adapters are added with peft. By default every linear layer inside the decoder layers is adapted: attention, MLP and
-recurrent-layer projections alike, whatever the family names them. The LM head and the embeddings are not.
+Adapters are added with peft. By default every linear layer inside the text decoder's layers is adapted: attention,
+MLP and recurrent-layer projections alike, whatever the family names them. The LM head, the embeddings and the towers
+of a multimodal model are not.
 """
 
 from __future__ import annotations
@@ -21,26 +22,28 @@ from ..config import LoraConfig
 from ..utils import require, seeded
 from .loading import decoder_layers, text_model
 
-_LAYER_PATH = re.compile(r"(?:.*\.)?layers\.\d+\.")
-
 
 def default_targets(backbone: nn.Module) -> str:
-    """A pattern for the module names of every linear layer inside the backbone's decoder layers.
+    """A pattern for the module names of every linear layer inside the backbone's text decoder layers.
 
     Args:
-        backbone: A causal LM.
+        backbone: A language model (`loading.load_backbone`).
 
     Returns:
         A regex for peft's `target_modules`, fully matched against module names, such as
-        `r"(?:.*\\.)?layers\\.\\d+\\.(?:.*\\.)?(?:down_proj|gate_proj|k_proj|o_proj|q_proj|up_proj|v_proj)"`.
+        `r"model\\.layers\\.\\d+\\.(?:.*\\.)?(?:down_proj|gate_proj|k_proj|o_proj|q_proj|up_proj|v_proj)"`. It is
+        anchored at the decoder's layer list (`model.language_model.layers` in a multimodal model), so a tower's layers
+        never match.
 
     Raises:
         ValueError: If the decoder layers hold no linear layer.
     """
-    names = sorted({name.rsplit(".", 1)[-1] for name, module in decoder_layers(text_model(backbone)).named_modules()
+    layers = decoder_layers(text_model(backbone))
+    path = next(name for name, module in backbone.named_modules() if module is layers)
+    names = sorted({name.rsplit(".", 1)[-1] for name, module in layers.named_modules()
                     if isinstance(module, nn.Linear)})
     require(names, f"{type(backbone).__name__}: no linear layers to adapt")
-    return rf"{_LAYER_PATH.pattern}(?:.*\.)?(?:{'|'.join(map(re.escape, names))})"
+    return rf"{re.escape(path)}\.\d+\.(?:.*\.)?(?:{'|'.join(map(re.escape, names))})"
 
 
 def add_lora(backbone: PreTrainedModel, config: LoraConfig, seed: int, revision: str | None = None) -> peft.PeftModel:

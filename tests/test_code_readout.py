@@ -32,7 +32,7 @@ def test_code_token_ids():
     assert [tok.decode([i]) for i in ids] == [" " + code for code in codes]
 
 
-@pytest.mark.parametrize("key", ["qwen3", "lfm3", "smollm2"])
+@pytest.mark.parametrize("key", ["qwen3", "lfm3", "smollm2", "gemma4", "ministral3"])
 def test_zero_shot_readout_is_the_lms_own_logits(tiny_backbone, key):
     backbone, tok, batch = setup(tiny_backbone, key)
     head = build_head(HeadConfig("code_readout"), backbone, tok)
@@ -68,6 +68,17 @@ def test_learned_table(tiny_backbone):
     (-(batch.target * torch.log_softmax(logits, -1)).sum(-1).mean()).backward()
     assert learned.code_weights.grad[:4].abs().sum() > 0 and (learned.code_weights.grad[4:] == 0).all()
     assert learned.state_dict().keys() == frozen.state_dict().keys()
+
+
+def test_softcap(tiny_backbone):
+    backbone, tok, _ = setup(tiny_backbone, "gemma4")
+    assert build_head(HeadConfig("code_readout"), backbone, tok).softcap == 30.0
+    assert build_head(HeadConfig("code_readout"), *setup(tiny_backbone)[:2]).softcap is None
+    head = CodeReadoutHead(2, torch.eye(2), softcap=1.0)
+    logits = head(HeadInputs(torch.tensor([[[3.0, -0.5]]]), [0], [0], [[(0, 1)] * 2], [(0, 1)]))
+    torch.testing.assert_close(logits, torch.tanh(torch.tensor([[3.0, -0.5]])))
+    with pytest.raises(ValueError, match="softcap must be positive"):
+        CodeReadoutHead(2, torch.eye(2), softcap=0.0)
 
 
 def test_bias_and_shapes():

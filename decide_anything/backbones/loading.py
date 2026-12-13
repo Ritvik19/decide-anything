@@ -1,8 +1,8 @@
 """Loading a backbone and its tokenizer, and finding the parts of a causal LM that a decision model uses.
 
-A backbone is a Hugging Face causal LM, loaded whole so that a trained one saves as a standard causal LM checkpoint.
-Only its decoder stack runs (`text_model`): embeddings, layers and final norm, giving one hidden state per token. The
-LM head is never run.
+A backbone is a Hugging Face language model, loaded whole so that a trained one saves as a standard checkpoint of the
+same kind. Only its decoder stack runs (`text_model`): embeddings, layers and final norm, giving one hidden state per
+token. The LM head is never run, and neither are the vision or audio towers of a multimodal checkpoint.
 """
 
 from __future__ import annotations
@@ -10,7 +10,9 @@ from __future__ import annotations
 from typing import Any
 
 import torch.nn as nn
-from transformers import AutoModelForCausalLM, AutoTokenizer, PreTrainedModel, PreTrainedTokenizerBase
+from transformers import (AutoConfig, AutoModelForCausalLM, AutoModelForImageTextToText, AutoTokenizer, PreTrainedModel,
+                          PreTrainedTokenizerBase)
+from transformers.models.auto.modeling_auto import MODEL_FOR_CAUSAL_LM_MAPPING
 
 from ..config import ModelConfig
 from ..utils import require, resolve_device, resolve_dtype
@@ -28,10 +30,23 @@ def load_tokenizer(config: ModelConfig) -> PreTrainedTokenizerBase:
     return AutoTokenizer.from_pretrained(config.name, **hub_kwargs(config))
 
 
-def load_backbone(config: ModelConfig) -> PreTrainedModel:
-    """Load the causal LM of `config.name` onto `config.device`, in `config.dtype`.
+def backbone_class(config: ModelConfig) -> type:
+    """The auto class that loads `config.name`.
 
-    Multimodal checkpoints load as their text-only causal LM where transformers maps one (Qwen3.5). The KV cache is
+    `AutoModelForCausalLM` for every checkpoint transformers loads as a causal LM: text models, and multimodal ones it
+    maps to their text-only LM (Qwen3.5) or to their whole model (Gemma 4). `AutoModelForImageTextToText` for
+    multimodal checkpoints with no causal-LM mapping (Ministral 3).
+    """
+    hf_config = AutoConfig.from_pretrained(config.name, **hub_kwargs(config))
+    remote = getattr(hf_config, "auto_map", None) or {}
+    causal = type(hf_config) in MODEL_FOR_CAUSAL_LM_MAPPING or "AutoModelForCausalLM" in remote
+    return AutoModelForCausalLM if causal else AutoModelForImageTextToText
+
+
+def load_backbone(config: ModelConfig) -> PreTrainedModel:
+    """Load the language model of `config.name` onto `config.device`, in `config.dtype`.
+
+    The class is `backbone_class`'s. A multimodal model loads with its towers, which are never run. The KV cache is
     turned off: every forward pass reads whole sequences.
 
     Args:
@@ -39,10 +54,10 @@ def load_backbone(config: ModelConfig) -> PreTrainedModel:
             `utils.resolve_dtype`.
 
     Returns:
-        The causal LM, in eval mode.
+        The model, in eval mode.
     """
     device = resolve_device(config.device)
-    backbone = AutoModelForCausalLM.from_pretrained(
+    backbone = backbone_class(config).from_pretrained(
         config.name, dtype=resolve_dtype(config.dtype, device), device_map=device, **hub_kwargs(config)
     )
     backbone.config.use_cache = False
@@ -50,10 +65,10 @@ def load_backbone(config: ModelConfig) -> PreTrainedModel:
 
 
 def text_model(backbone: nn.Module) -> nn.Module:
-    """The decoder stack of a causal LM: embeddings, layers and final norm, without the LM head.
+    """The decoder stack of a language model: embeddings, layers and final norm, without the LM head.
 
     Args:
-        backbone: A causal LM, or a peft model wrapping one.
+        backbone: A language model (`load_backbone`), or a peft model wrapping one.
 
     Returns:
         The decoder module. Called with `input_ids` and `attention_mask`, its `last_hidden_state` is what the LM head

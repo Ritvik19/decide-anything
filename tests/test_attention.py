@@ -9,15 +9,16 @@ from decide_anything.backbones.attention import (full_attention_layers, get_atte
 from decide_anything.backbones.loading import decoder_layers, load_backbone, text_model
 from decide_anything.config import ModelConfig
 
-FULL_LAYERS = {"qwen3": [0, 1, 2, 3, 4, 5], "qwen35": [3], "lfm3": [2], "lfm2": [2, 5], "smollm2": [0, 1, 2, 3, 4, 5]}
+FULL_LAYERS = {"qwen3": [0, 1, 2, 3, 4, 5], "qwen35": [3], "lfm3": [2], "lfm2": [2, 5], "smollm2": [0, 1, 2, 3, 4, 5],
+               "gemma4": [4, 5], "ministral3": [0, 1, 2, 3, 4, 5]}
 TEXTS = ["The parcel arrived damaged and nobody answered my emails. Answer:", "Thanks, all good! Answer:"]
 
 
 def setup(tiny_backbone, key, attention="causal", implementation=None):
     config = ModelConfig(name=str(tiny_backbone(key)), device="cpu")
     backbone, tok = load_backbone(config), tokenizer(key)
-    if implementation:
-        backbone.set_attn_implementation(implementation)
+    if implementation:  # on the decoder only: Gemma 4's audio tower has no SDPA attention
+        text_model(backbone).set_attn_implementation(implementation)
     set_attention(backbone, attention)
     return backbone, tok
 
@@ -105,6 +106,19 @@ def test_recurrent_layers_stay_left_to_right(tiny_backbone):
     run(backbone, input_ids), run(backbone, changed)
     hook.remove()
     assert torch.equal(outputs[0][0, :-1], outputs[1][0, :-1])
+
+
+def test_decoder_embeds_the_ids(tiny_backbone, monkeypatch):
+    # Gemma 4 adds per-layer embeddings of the token ids; from embeddings alone it would have to search the vocabulary.
+    backbone, tok = setup(tiny_backbone, "gemma4", "noncausal")
+    model = text_model(backbone)
+    assert model.config.num_kv_shared_layers == 1 and model.config.hidden_size_per_layer_input == 8
+    seen = []
+    lookup = model.get_per_layer_inputs
+    monkeypatch.setattr(model, "get_per_layer_inputs", lambda ids, embeds=None: seen.append(ids) or lookup(ids, embeds))
+    input_ids, attention_mask = encode(tok, TEXTS)
+    run(backbone, input_ids, attention_mask)
+    assert len(seen) == 1 and torch.equal(seen[0], input_ids)
 
 
 def test_unsupported_layer_type():

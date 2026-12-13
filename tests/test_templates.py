@@ -19,7 +19,8 @@ def test_names_match_config():
 
 
 @pytest.mark.parametrize("key, name", [("qwen3", "qwen"), ("qwen35", "qwen"), ("lfm3", "lfm3"),
-                                       ("lfm2", "plain"), ("smollm2", "plain")])
+                                       ("lfm2", "plain"), ("smollm2", "plain"), ("gemma4", "plain"),
+                                       ("ministral3", "plain")])
 def test_auto_detects_markers(key, name):
     assert build_template(tokenizer(key)).name == name
 
