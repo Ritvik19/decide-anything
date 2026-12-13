@@ -1,0 +1,33 @@
+output_dir: runs/tiny
+
+model:
+  name: Qwen/Qwen3-0.6B-Base
+  attention: causal
+
+head:
+  kind: cosine
+  args:
+    pool: last
+    width: 256
+
+data:
+  train: data/emotion/train.jsonl
+  max_rows: 2000
+  calib: data/emotion/validation.jsonl
+  eval:
+    emotion_test: data/emotion/test.jsonl
+  max_length: 512
+  json_aug: 0
+
+train:
+  lr: 1e-5
+  warmup_steps: 10
+  batch_size: 8
+  grad_accum: 2
+  chunk_tokens: 4096
+  log_every: 5
+
+eval:
+  limit: 200
+  max_length: 8192
+  chunk_tokens: 16384
