@@ -28,6 +28,9 @@ Folders saved by the legacy code (no format_version; "prompt", "head_width" and 
 from __future__ import annotations
 
 import json
+import math
+import os
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -139,6 +142,32 @@ def read_config(folder: str | Path) -> dict[str, Any]:
     require(values["format_version"] <= FORMAT_VERSION,
             f"{folder} was saved in format {values['format_version']}; this version reads up to {FORMAT_VERSION}")
     return values
+
+
+def set_temperatures(folder: str | Path, temperatures: Mapping[int, float]) -> None:
+    """Replace the temperatures in a saved folder's decision_config.json, leaving the rest of the folder as it is.
+
+    Works on folders saved by the legacy code too, without converting them. The file is replaced in one step, so an
+    interrupted write leaves the old file.
+
+    Args:
+        folder: A saved decision model.
+        temperatures: A positive, finite temperature for every question type index.
+
+    Raises:
+        ValueError: If `folder` holds no saved decision model, or a temperature is missing or out of range.
+    """
+    require(is_saved(folder), f"{folder} is not a saved decision model (no {CONFIG_FILE})")
+    require(sorted(temperatures) == sorted(UNCALIBRATED),
+            f"temperatures must be given for the question types {sorted(UNCALIBRATED)}, got {sorted(temperatures)}")
+    require(all(math.isfinite(v) and v > 0 for v in temperatures.values()),
+            f"temperatures must be positive and finite, got {dict(temperatures)}")
+    path = Path(folder) / CONFIG_FILE
+    values = json.loads(path.read_text())
+    values["temperatures"] = {str(k): float(v) for k, v in sorted(temperatures.items())}
+    partial = path.with_name(path.name + ".partial")
+    partial.write_text(json.dumps(values, indent=2) + "\n")
+    os.replace(partial, path)
 
 
 def lora_info(backbone: nn.Module) -> dict[str, Any] | None:

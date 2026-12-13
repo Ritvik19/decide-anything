@@ -27,7 +27,7 @@ import torch
 from .config import DecisionConfig
 from .data.io import load_rows
 from .data.schema import QUESTION_TYPES, Row
-from .evaluation import PREDICTIONS_DIR, save_predictions
+from .evaluation import PREDICTIONS_DIR, flatten_metrics, save_predictions
 from .inference import Predictor, ScoredQuestion
 from .losses import soft_cross_entropy
 from .metrics import Metrics, compute_metrics, stack_questions
@@ -70,6 +70,15 @@ class CalibrationResult:
                 note = f" (fitted {self.fitted[qtype]:.3f})"
             parts.append(f"{QUESTION_TYPES[qtype]} {value:.3f}{note}")
         return ", ".join(parts)
+
+    def to_metrics(self) -> dict[str, float]:
+        """Flat metrics for logging: "temperature/<type>", then the held-out questions' metrics before
+        ("calib_before/...") and after ("calib/...", with "calib/missing_above_max_length")."""
+        metrics = {f"temperature/{QUESTION_TYPES[t]}": value for t, value in sorted(self.temperatures.items())}
+        metrics.update(flatten_metrics({f"{CALIB_SET}_before": self.before,
+                                        CALIB_SET: {**self.after,
+                                                    "missing_above_max_length": self.missing_above_max_length}}))
+        return metrics
 
 
 def fit_temperature(scored: Sequence[ScoredQuestion]) -> float:

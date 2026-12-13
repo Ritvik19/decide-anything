@@ -10,7 +10,7 @@ from decide_anything.backbones.loading import load_backbone
 from decide_anything.backbones.lora import add_lora, default_targets, is_lora
 from decide_anything.checkpoint import (ADAPTER_FILES, CONFIG_FILE, FORMAT_VERSION, OPTIMIZER_FILE,
                                         DecisionModelConfig, is_saved, load_optimizer_state, merge, read_config,
-                                        save_optimizer)
+                                        save_optimizer, set_temperatures)
 from decide_anything.config import DecisionConfig, LoraConfig, ModelConfig, TrainConfig
 from decide_anything.data.templates import build_template
 from decide_anything.heads import CosineHead
@@ -256,6 +256,33 @@ def test_reads_folders_saved_by_legacy_code(tiny_backbone, tmp_path, lora):
         expected = decision({"input_ids": batch.input_ids, "attention_mask": batch.attention_mask, "seqs": batch.seqs,
                              "reads": batch.reads, "spans": batch.spans, "qspans": batch.qspans})
         torch.testing.assert_close(model(batch), expected)
+
+
+def test_set_temperatures(tiny_backbone, tmp_path):
+    new_model(tiny_backbone("qwen3")).save_pretrained(tmp_path / "m")
+    before = json.loads((tmp_path / "m" / CONFIG_FILE).read_text())
+    set_temperatures(tmp_path / "m", {2: 1.3, 0: 1.1, 1: 1.2})
+    after = json.loads((tmp_path / "m" / CONFIG_FILE).read_text())
+    assert after == {**before, "temperatures": {"0": 1.1, "1": 1.2, "2": 1.3}}
+    assert DecisionModel.from_pretrained(tmp_path / "m", device="cpu").config.temperatures == {0: 1.1, 1: 1.2, 2: 1.3}
+    assert sorted(p.name for p in (tmp_path / "m").iterdir() if "partial" in p.name) == []
+
+    # A legacy folder's config is changed in place, without conversion.
+    (tmp_path / "old").mkdir()
+    legacy_values = {"prompt": "qwen", "head_width": 32, "temperatures": {"0": 1.0, "1": 1.0, "2": 1.0}}
+    (tmp_path / "old" / CONFIG_FILE).write_text(json.dumps(legacy_values))
+    set_temperatures(tmp_path / "old", {0: 1.0, 1: 2.5, 2: 1.0})
+    assert json.loads((tmp_path / "old" / CONFIG_FILE).read_text()) == {
+        **legacy_values, "temperatures": {"0": 1.0, "1": 2.5, "2": 1.0}}
+
+    with pytest.raises(ValueError, match="is not a saved decision model"):
+        set_temperatures(tmp_path, {0: 1.0, 1: 1.0, 2: 1.0})
+    with pytest.raises(ValueError, match=r"given for the question types \[0, 1, 2\], got \[0, 1\]"):
+        set_temperatures(tmp_path / "m", {0: 1.0, 1: 1.0})
+    for bad in (0.0, -1.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="must be positive and finite"):
+            set_temperatures(tmp_path / "m", {0: 1.0, 1: bad, 2: 1.0})
+    assert json.loads((tmp_path / "m" / CONFIG_FILE).read_text()) == after
 
 
 def test_errors(tiny_backbone, tmp_path):

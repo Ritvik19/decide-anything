@@ -79,10 +79,11 @@ def test_train_runs_the_step_plan(tiny_backbone):
     used = [sum(trainer.lengths[j] for b in length_grouped_batches(trainer.lengths, 4, 1 + e)[:4] for j in b)
             for e in range(2)]
     assert state.tokens == sum(used) == state.log_history[-1]["tokens"]
-    assert recorder.info == {"train_rows": 18, "train_questions": 18, "train_sequences": 18,
-                             "train_tokens": sum(trainer.lengths), "dropped_questions": 0, "questions": "separate",
-                             "target_entropy": 0.0, "trainable_parameters": model.num_parameters(only_trainable=True),
-                             "sequences_per_step": 8, "warmup_steps": 0}
+    assert trainer.info == recorder.info == {"train_rows": 18, "train_questions": 18, "train_sequences": 18,
+                                             "train_tokens": sum(trainer.lengths), "dropped_questions": 0,
+                                             "questions": "separate", "target_entropy": 0.0,
+                                             "trainable_parameters": model.num_parameters(only_trainable=True),
+                                             "sequences_per_step": 8, "warmup_steps": 0}
     assert all(set(logs) == {"loss", "grad_norm", "lr", "head_lr"} for logs in recorder.logs)
     assert (recorder.logs[0]["lr"], recorder.logs[0]["head_lr"]) == (1e-3, 1e-2)
     assert recorder.logs[-1]["lr"] < recorder.logs[1]["lr"]

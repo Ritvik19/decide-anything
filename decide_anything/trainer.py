@@ -25,7 +25,7 @@ from typing import Any
 
 import torch
 
-from .calibration import CALIB_SET, CalibrationResult, calibrate
+from .calibration import CalibrationResult, calibrate
 from .callbacks import Callback, CallbackList, TrainerState, default_callbacks
 from .checkpoint import UNCALIBRATED, load_optimizer_state, save_optimizer
 from .config import DecisionConfig
@@ -33,7 +33,7 @@ from .data.batching import collate, length_grouped_batches, pad_token_id, token_
 from .data.encoding import PromptEncoder
 from .data.io import load_rows
 from .data.items import Item, build_items, count_questions
-from .data.schema import QUESTION_TYPES, Row
+from .data.schema import Row
 from .evaluation import evaluate, flatten_metrics
 from .losses import soft_cross_entropy
 from .metrics import Metrics
@@ -58,6 +58,8 @@ class DecisionTrainer:
     Attributes:
         items: The encoded training sequences.
         dropped: Questions left out for not fitting in `config.data.max_length`, as `(row id, question id)`.
+        info: The run's facts given to `on_train_begin`: data counts, target entropy, trainable parameters, steps.
+            Empty until `train` starts.
         state: The run's progress.
         optimizer: After `train`, the optimizer when `config.train.save_optimizer` is set, else None.
 
@@ -96,6 +98,7 @@ class DecisionTrainer:
         self.lengths = [len(item.ids) for item in self.items]
         self.pad_id = pad_token_id(model.tokenizer)
         self.callbacks = CallbackList(default_callbacks(config) if callbacks is None else callbacks)
+        self.info: dict[str, Any] = {}
         self.state = TrainerState()
         self.optimizer: MasterAdamW | None = None
         self._closed = False
@@ -128,7 +131,8 @@ class DecisionTrainer:
                 optimizer.load_state_dict(load_optimizer_state(t.load_optimizer))
             scheduler = build_scheduler(optimizer, t, plan)
             state = self.state = TrainerState(total_steps=plan.total, steps_per_epoch=plan.per_epoch)
-            self.callbacks.on_train_begin(state, self._info(plan))
+            self.info = self._info(plan)
+            self.callbacks.on_train_begin(state, self.info)
             self.model.train()
             optimizer.zero_grad()
             steps = self._step_batches(plan.per_epoch)
@@ -166,8 +170,8 @@ class DecisionTrainer:
     def calibrate(self, rows: Iterable[Row] | None = None) -> CalibrationResult:
         """Fit the model's temperatures on held-out rows (`calibration.calibrate`) and pass them to `on_evaluate`.
 
-        The metrics passed are "temperature/<type>", and the held-out questions' metrics before ("calib_before/...")
-        and after ("calib/...").
+        The metrics passed are `CalibrationResult.to_metrics`: "temperature/<type>", and the held-out questions'
+        metrics before ("calib_before/...") and after ("calib/...").
 
         Args:
             rows: Held-out labelled rows. None reads `config.data.calib`.
@@ -176,11 +180,7 @@ class DecisionTrainer:
             The calibration result.
         """
         result = calibrate(self.model, self.config, rows)
-        metrics = {f"temperature/{QUESTION_TYPES[t]}": value for t, value in sorted(result.temperatures.items())}
-        metrics.update(flatten_metrics({f"{CALIB_SET}_before": result.before,
-                                        CALIB_SET: {**result.after,
-                                                    "missing_above_max_length": result.missing_above_max_length}}))
-        self.callbacks.on_evaluate(self.state, metrics)
+        self.callbacks.on_evaluate(self.state, result.to_metrics())
         return result
 
     def evaluate(self, eval_sets: Mapping[str, Iterable[Row]] | None = None) -> dict[str, Metrics]:
