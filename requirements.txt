@@ -4,3 +4,4 @@ peft>=0.22
 safetensors>=0.5
 pyyaml>=6.0
 datasets>=3.0
+# Optional: wandb, for Weights & Biases logging (wandb.project or $WANDB_PROJECT)
