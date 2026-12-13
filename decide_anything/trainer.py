@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +33,9 @@ from .data.encoding import PromptEncoder
 from .data.io import load_rows
 from .data.items import Item, build_items, count_questions
 from .data.schema import Row
+from .evaluation import evaluate, flatten_metrics
 from .losses import soft_cross_entropy
+from .metrics import Metrics
 from .modeling import DecisionModel
 from .optim import MasterAdamW, StepPlan, build_optimizer, build_scheduler, step_plan
 from .utils import require, set_seed
@@ -66,6 +68,7 @@ class DecisionTrainer:
         >>> with DecisionTrainer(DecisionModel.from_config(config), config) as trainer:
         ...     trainer.train()
         ...     trainer.save_model()
+        ...     trainer.evaluate()
     """
 
     def __init__(
@@ -157,6 +160,19 @@ class DecisionTrainer:
             self.model.eval()
         self.optimizer = optimizer if t.save_optimizer else None
         return state
+
+    def evaluate(self, eval_sets: Mapping[str, Iterable[Row]] | None = None) -> dict[str, Metrics]:
+        """Evaluate the model at its temperatures (`evaluation.evaluate`) and pass the metrics to `on_evaluate`.
+
+        Args:
+            eval_sets: Labelled rows by set name. None reads `config.data.eval`.
+
+        Returns:
+            Each set's metrics.
+        """
+        results = evaluate(self.model, self.config, eval_sets)
+        self.callbacks.on_evaluate(self.state, flatten_metrics(results))
+        return results
 
     def save_model(self, folder: str | Path | None = None) -> Path:
         """Save the model (`DecisionModel.save_pretrained`), and its optimizer state if `config.train.save_optimizer`.
