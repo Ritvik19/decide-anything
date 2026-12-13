@@ -16,6 +16,7 @@ def test_defaults():
     assert cfg.model.attention == "causal"
     assert cfg.model.lora is None
     assert cfg.head.kind == "cosine"
+    assert cfg.data.template == "auto"
     assert cfg.train.lr == 2e-6
 
 
@@ -62,6 +63,7 @@ def test_round_trip(tmp_path):
     ("model.name=123", "expected a string"),
     ("train.save_model=1", "expected true or false"),
     ("model.attention=sideways", "choose one of 'causal', 'noncausal'"),
+    ("data.template=llama", "data.template is 'llama'"),
     ("train.batch_size=0", "must be positive"),
     ("train.lr=-1e-5", "must not be negative"),
     ("data.max_rows=-1", "data.max_rows must not be negative"),

@@ -14,6 +14,7 @@ from .utils import require
 
 Attention = Literal["causal", "noncausal"]
 Dtype = Literal["auto", "bf16", "bfloat16", "fp32", "float32"]
+TemplateName = Literal["auto", "qwen", "lfm3", "plain"]
 Questions = Literal["separate", "joint"]
 LrSchedule = Literal["cosine", "constant", "linear", "1-sqrt"]
 WandbMode = Literal["online", "offline"]
@@ -83,6 +84,8 @@ class DataConfig:
         train: Training files or folders (every `*.jsonl` below a folder).
         calib: Held-out files for fitting temperatures.
         eval: Evaluation sets, by name.
+        template: Prompt markers. "auto" uses the tokenizer family's reserved special tokens when it has them
+            ("qwen", "lfm3"), plain-text markers otherwise ("plain").
         questions: "separate" puts each question in its own sequence; "joint" packs a row's questions into one.
             None uses the saved model's setting when continuing from one, otherwise "separate".
         max_length: Training questions longer than this many tokens are dropped.
@@ -93,6 +96,7 @@ class DataConfig:
     train: list[str] = field(default_factory=list)
     calib: list[str] = field(default_factory=list)
     eval: dict[str, list[str]] = field(default_factory=dict)
+    template: TemplateName = "auto"
     questions: Questions | None = None
     max_length: int = 8192
     max_rows: int = 0
