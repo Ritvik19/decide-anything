@@ -4,6 +4,9 @@ Train, evaluate and serve decision models on a single GPU. A decision model is a
 that scores the options of a question asked about a state: yes/no (`noul`), one of named options (`choice`) or a
 level on a scale (`score`). Pick a backbone from the Hub, point the config at your rows, and choose a head.
 
+The heads and training recipes are those studied in
+[Small Heads, Strong Decisions: A Controlled Study of Typed-Decision Models](https://arxiv.org/abs/2611.15592).
+
 ## Install
 
 ```bash
@@ -47,9 +50,9 @@ Predictor("runs/tiny/model").predict(row)   # row: a dict in the format under Da
 | [configs/gemma4.yaml](configs/gemma4.yaml) | LoRA recipe for Gemma 4; set to Gemma 4 12B |
 | [configs/ministral3.yaml](configs/ministral3.yaml) | LoRA recipe for Ministral 3; set to Ministral 3 8B |
 
-The three family recipes share the decide-anything paper's settings: LoRA rank 32 and alpha 64, causal attention,
-the cosine head (last-token pooling, width 256) at learning rate 1e-3, 5% warm-up and 32 rows per step. They differ
-in the LoRA learning rate and the number of epochs, which depend on the backbone:
+The three family recipes share the [paper's](https://arxiv.org/abs/2611.15592) settings: LoRA rank 32 and alpha 64,
+causal attention, the cosine head (last-token pooling, width 256) at learning rate 1e-3, 5% warm-up and 32 rows per
+step. They differ in the LoRA learning rate and the number of epochs, which depend on the backbone:
 
 | Family | Hub id | LoRA LR | Epochs |
 |---|---|---|---|
@@ -78,13 +81,7 @@ python -m decide_anything train configs/qwen3.yaml \
     model.name=Qwen/Qwen3-8B train.lr=1e-4 train.epochs=1 output_dir=runs/paper/qwen3-8b
 ```
 
-`gemma4.yaml` and `ministral3.yaml` pin `model.revision` to their default backbone. Set it to the other model's
-revision, or to `null` for the latest, when changing `model.name`:
-
-```bash
-python -m decide_anything train configs/gemma4.yaml \
-    model.name=google/gemma-4-E4B-it model.revision=null train.lr=2e-4 train.epochs=2 output_dir=runs/paper/gemma-4-e4b
-```
+The recipes load each backbone's latest Hub revision; set `model.revision` to a commit hash to pin one.
 
 ### Sections
 
@@ -150,3 +147,17 @@ pytest
 
 The tests build tiny random backbones from each supported family's config and tokenizer, and run on CPU. They
 download those tokenizers and configs from the Hub on first use, never weights.
+
+## Citation
+
+```bibtex
+@misc{rastogi2026smallheads,
+  title         = {Small Heads, Strong Decisions: A Controlled Study of Typed-Decision Models},
+  author        = {Rastogi, Ritvik and Saravia, Elvis},
+  year          = {2026},
+  eprint        = {2611.15592},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.AI},
+  url           = {https://arxiv.org/abs/2611.15592}
+}
+```
