@@ -6,6 +6,7 @@
     predict    MODEL DATA ...               a saved model's predictions for rows, as JSON lines
     average    FOLDER FOLDER ... --out OUT  the uniform average of saved models
     merge      FOLDER OUT                   a saved LoRA model with its adapters folded into the backbone
+    serve      FOLDER                       answer System One requests over HTTP (`serving`)
     show       FOLDER                       what a saved model holds, read without loading its weights
 
 The run commands (train, eval, calibrate) take an optional YAML recipe followed by dotted overrides, as
@@ -112,6 +113,21 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--device", default="auto")
     p.add_argument("--dtype", default="auto", choices=("auto", "bf16", "fp32"))
     p.set_defaults(run=_merge)
+
+    p = commands.add_parser("serve", help="Answer System One requests over HTTP.",
+                            description="Serve a saved model: POST rows to /v1/systemone; requests that arrive "
+                                        "together are scored together. Stop with Ctrl-C.")
+    p.add_argument("model", help="a saved decision model folder")
+    p.add_argument("--name", help="the model's name in responses (default: the folder's name)")
+    p.add_argument("--host", default="127.0.0.1", help="address to listen on (0.0.0.0: every interface)")
+    p.add_argument("--port", type=int, default=8810, help="0 picks a free port")
+    p.add_argument("--max-batch", type=int, default=16, help="most requests scored together")
+    p.add_argument("--max-length", type=int, default=32_768, help="longer questions are refused, not truncated")
+    p.add_argument("--max-tokens", type=int, default=32_768, help="most padded tokens per forward pass")
+    p.add_argument("--questions", choices=("separate", "joint"), help="default: as the model was trained")
+    p.add_argument("--device", default="auto", help="auto (CUDA, then MPS, then CPU) or a device such as cuda:1")
+    p.add_argument("--dtype", default="auto", choices=("auto", "bf16", "fp32"))
+    p.set_defaults(run=_serve)
 
     p = commands.add_parser("show", help="What a saved model holds.",
                             description="Show what a saved decision model holds, without loading its weights.")
@@ -245,6 +261,26 @@ def _merge(args: argparse.Namespace) -> None:
 
     merge(args.folder, args.out, device=args.device, dtype=args.dtype)
     print(f"merged the LoRA adapters of {args.folder} into a full model: {args.out}")
+
+
+def _serve(args: argparse.Namespace) -> None:
+    """serve: the address line is printed once the port is open, which is when requests can be sent."""
+    from .data.schema import QUESTION_TYPES
+    from .inference import Predictor
+    from .serving import SYSTEM_ONE_PATH, make_server
+
+    name = args.name or Path(args.model).resolve().name
+    predictor = Predictor(args.model, questions=args.questions, max_length=args.max_length,
+                          max_tokens=args.max_tokens, device=args.device, dtype=args.dtype)
+    server = make_server(predictor, name=name, host=args.host, port=args.port, max_batch=args.max_batch)
+    try:
+        host, port = server.server_address[:2]
+        temperatures = ", ".join(f"{QUESTION_TYPES[t]} {v:.3f}" for t, v in sorted(predictor.temperatures.items()))
+        print(f"serving {name} at http://{host}:{port}{SYSTEM_ONE_PATH} on {predictor.model.device}; questions "
+              f"{predictor.questions}; temperatures {temperatures}; batches of up to {args.max_batch}", flush=True)
+        server.serve_forever()
+    finally:
+        server.server_close()
 
 
 def _show(args: argparse.Namespace) -> None:

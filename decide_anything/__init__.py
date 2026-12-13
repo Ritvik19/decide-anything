@@ -33,6 +33,7 @@ _EXPORTS = {
     "calibrate": "calibration",
     "CalibrationResult": "calibration",
     "average": "averaging",
+    "make_server": "serving",
     "merge": "checkpoint",
     "load_rows": "data.io",
     "save_rows": "data.io",
@@ -59,6 +60,7 @@ if TYPE_CHECKING:
     from .heads import DecisionHead, HeadInputs, register_head
     from .inference import Predictor, ScoredQuestion
     from .modeling import DecisionModel
+    from .serving import make_server
     from .trainer import DecisionTrainer
 
 

@@ -36,7 +36,8 @@ def test_python_dash_m():
                                        capture_output=True, text=True)
     result = run("--help")
     assert result.returncode == 0
-    assert all(c in result.stdout for c in ("train", "eval", "calibrate", "predict", "average", "merge", "show"))
+    assert all(c in result.stdout for c in ("train", "eval", "calibrate", "predict", "average", "merge", "serve",
+                                            "show"))
     assert run("--version").stdout.strip() == f"decide_anything {decide_anything.__version__}"
     result = run("show", str(ROOT / "no-such-folder"))
     assert result.returncode == 1
