@@ -1,6 +1,6 @@
 """Convert dair-ai/emotion into decision rows.
 
-    python examples/datasets/emotion.py --out data/emotion
+    python -m examples.datasets.emotion --out data/emotion
 
 Writes train.jsonl, validation.jsonl and test.jsonl. Each row holds one tweet as its state and one choice question
 over six emotions, worded as in the decide-anything paper's training mix.
@@ -9,10 +9,12 @@ over six emotions, worded as in the decide-anything paper's training mix.
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 from datasets import load_dataset
+
+from decide_anything.data.io import rows_from_dataset, save_rows
+from decide_anything.data.schema import check_rows
 
 DATASET = "dair-ai/emotion"
 QUESTION = {
@@ -29,34 +31,18 @@ QUESTION = {
 }
 
 
-def to_row(split: str, index: int, example: dict, names: list[str]) -> dict:
-    return {
-        "id": f"emotion-{split}-{index:06d}",
-        "state": {"text": example["text"]},
-        "questions": {"emotion": QUESTION},
-        "gold": {"emotion": names[example["label"]]},
-        "meta": {"source": DATASET, "split": split},
-    }
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description="Convert dair-ai/emotion into decision rows.")
     parser.add_argument("--out", default="data/emotion", help="output folder")
     parser.add_argument("--revision", default=None, help="dataset revision on the Hub")
     args = parser.parse_args()
 
-    dataset = load_dataset(DATASET, "split", revision=args.revision)
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    for split, data in dataset.items():
-        names = data.features["label"].names
-        if set(names) != set(QUESTION["criteria"]):
-            raise ValueError(f"{DATASET} labels {names} do not match the question's options")
-        path = out / f"{split}.jsonl"
-        with path.open("w", encoding="utf-8") as f:
-            for index, example in enumerate(data):
-                f.write(json.dumps(to_row(split, index, example, names), ensure_ascii=False) + "\n")
-        print(f"{path}: {len(data):,} rows")
+    for split, data in load_dataset(DATASET, "split", revision=args.revision).items():
+        rows = list(rows_from_dataset(data, QUESTION, state=["text"], gold="label", question_id="emotion",
+                                      id_prefix=f"emotion-{split}", meta={"source": DATASET, "split": split}))
+        check_rows(rows)
+        path = Path(args.out) / f"{split}.jsonl"
+        print(f"{path}: {save_rows(rows, path):,} rows")
 
 
 if __name__ == "__main__":
