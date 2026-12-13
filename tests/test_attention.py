@@ -3,10 +3,10 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from conftest import legacy
+from conftest import legacy, tokenizer
 from decide_anything.backbones.attention import (full_attention_layers, get_attention, hidden_states, noncausal_masks,
                                                  set_attention)
-from decide_anything.backbones.loading import decoder_layers, load_backbone, load_tokenizer, text_model
+from decide_anything.backbones.loading import decoder_layers, load_backbone, text_model
 from decide_anything.config import ModelConfig
 
 FULL_LAYERS = {"qwen3": [0, 1, 2, 3, 4, 5], "qwen35": [3], "lfm3": [2], "lfm2": [2, 5], "smollm2": [0, 1, 2, 3, 4, 5]}
@@ -15,7 +15,7 @@ TEXTS = ["The parcel arrived damaged and nobody answered my emails. Answer:", "T
 
 def setup(tiny_backbone, key, attention="causal", implementation=None):
     config = ModelConfig(name=str(tiny_backbone(key)), device="cpu")
-    backbone, tok = load_backbone(config), load_tokenizer(config)
+    backbone, tok = load_backbone(config), tokenizer(key)
     if implementation:
         backbone.set_attn_implementation(implementation)
     set_attention(backbone, attention)

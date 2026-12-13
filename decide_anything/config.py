@@ -28,8 +28,8 @@ class LoraConfig:
         r: Rank of each adapter pair.
         alpha: Scaling numerator: an adapter's update is multiplied by `alpha / r`.
         dropout: Dropout probability on each adapter's input.
-        targets: Regex matched against module names to choose the adapted projections. None uses the default for
-            the backbone's family.
+        targets: Regex fully matched against module names, such as "model.layers.0.self_attn.q_proj", to choose the
+            adapted layers. None adapts every linear layer inside the decoder layers.
     """
 
     r: int = 16

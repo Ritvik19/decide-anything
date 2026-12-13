@@ -7,6 +7,10 @@ from pathlib import Path
 import pytest
 import torch
 
+# Load weights on one thread: transformers' threaded loading can deadlock inside safetensors (0.8.0) when a test
+# session loads many models.
+os.environ.setdefault("HF_DEACTIVATE_ASYNC_LOAD", "1")
+
 TOKENIZERS = {
     "qwen3": "Qwen/Qwen3-0.6B-Base",
     "qwen35": "Qwen/Qwen3.5-4B",
