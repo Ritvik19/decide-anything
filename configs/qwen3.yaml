@@ -1,17 +1,26 @@
-#   Hub id               LoRA LR
-#   unsloth/Qwen3-0.6B   2e-4
-#   Qwen/Qwen3-1.7B      2e-4
-#   Qwen/Qwen3-4B        2e-4
-#   Qwen/Qwen3-8B        1e-4
-#   Qwen/Qwen3-14B       2e-4
-#   Qwen/Qwen3.5-27B     2e-4
-#   Qwen/Qwen3.6-27B     2e-4
-#   Qwen/Qwen3.8-27B     2e-4
+#   Hub id                      LoRA LR
+#   Qwen/Qwen3-0.6B             2e-4
+#   Qwen/Qwen3-1.7B             2e-4
+#   Qwen/Qwen3-4B               2e-4
+#   Qwen/Qwen3-8B               1e-4
+#   Qwen/Qwen3-14B              2e-4
+#   Qwen/Qwen3.5-27B            2e-4
+#   Qwen/Qwen3.6-27B            2e-4
+#   Qwen/Qwen3.8-27B            2e-4
+#   Qwen/Qwen3-Embedding-0.6B   2e-4
+#   Qwen/Qwen3-Embedding-4B     2e-4
+#   Qwen/Qwen3-Embedding-8B     1e-4
+#   Qwen/Qwen3-Reranker-0.6B    2e-4
+#   Qwen/Qwen3-Reranker-4B      2e-4
+#   Qwen/Qwen3-Reranker-8B      1e-4
+#
+#   Qwen3-Embedding and Qwen3-Reranker load as Qwen3; Embedding-8B has no lm_head, so it takes a trained head,
+#   not code_readout.
 
 output_dir: runs/paper/qwen3-0.6b
 
 model:
-  name: unsloth/Qwen3-0.6B
+  name: Qwen/Qwen3-0.6B
   attention: causal
   lora:
     r: 32
