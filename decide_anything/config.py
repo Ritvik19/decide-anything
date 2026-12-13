@@ -121,6 +121,7 @@ class TrainConfig:
         batch_size: Sequences per micro-batch.
         grad_accum: Micro-batches per optimizer step.
         chunk_tokens: Most padded tokens per forward pass; larger micro-batches are split.
+        freeze_backbone: Train the head only. Not with `model.lora`.
         gradient_checkpointing: Recompute activations in the backward pass to save memory.
         log_every: Log every N optimizer steps.
         save_model: Save the trained model to `<output_dir>/model`.
@@ -141,6 +142,7 @@ class TrainConfig:
     batch_size: int = 16
     grad_accum: int = 4
     chunk_tokens: int = 32_768
+    freeze_backbone: bool = False
     gradient_checkpointing: bool = True
     log_every: int = 25
     save_model: bool = True
@@ -292,6 +294,8 @@ class DecisionConfig:
         require(0 <= t.warmup_ratio < 1, f"train.warmup_ratio must be in [0, 1), got {t.warmup_ratio}")
         if m.lora is not None:
             require(0 <= m.lora.dropout < 1, f"model.lora.dropout must be in [0, 1), got {m.lora.dropout}")
+        require(not (t.freeze_backbone and m.lora is not None),
+                "train.freeze_backbone and model.lora exclude each other: frozen adapters would never change")
 
 
 def _apply_override(raw: dict[str, Any], item: str) -> None:
