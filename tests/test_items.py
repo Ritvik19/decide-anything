@@ -1,5 +1,4 @@
 import random
-from pathlib import Path
 
 import pytest
 
@@ -8,7 +7,6 @@ from decide_anything.data.encoding import PromptEncoder, render_state
 from decide_anything.data.items import build_items, count_questions, row_items, shown_options
 from decide_anything.data.schema import QUESTION_TYPES, options
 
-EMOTION = Path(__file__).resolve().parents[1] / "data" / "emotion" / "test.jsonl"
 NOUL = {"type": "noul", "instructions": "Is it overdue?", "criteria": {"true": "past the due date"}}
 CHOICE = {"type": "choice", "instructions": "Which team?",
           "criteria": {"billing": "payments", "logistics": None, "support": "accounts", "sales": "new orders"}}

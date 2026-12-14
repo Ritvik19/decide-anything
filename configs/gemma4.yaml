@@ -5,10 +5,9 @@
 #   google/gemma-4-31B-it   3e-5
 #
 #   Data: the paper's 15 sources at most 10,000 training rows each, written by
-#   python -m examples.datasets.mix15 --out data/mix15-10k --max-train-rows 10000. The same rows serve every
-#   epoch; the paper drew fresh ones each epoch. The dataset has no calibration split
-#   (the paper fitted temperatures on validation rows it leaves out), so the temperatures stay at 1 unless
-#   data.calib is set.
+#   python -m examples.datasets.mix15 --out data/mix15-10k --max-train-rows 10000 --calib-rows 400. The same rows
+#   serve every epoch; the paper drew fresh ones each epoch. The temperatures are fitted on the 400 rows per source
+#   held out from train; the paper used validation rows the dataset leaves out.
 
 output_dir: runs/paper/gemma-4-12b
 
@@ -27,6 +26,7 @@ head:
 
 data:
   train: data/mix15-10k/train
+  calib: data/mix15-10k/calib
   eval:
     boolq: data/mix15-10k/test/boolq.jsonl
     sst5: data/mix15-10k/test/sst5.jsonl

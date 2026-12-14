@@ -6,7 +6,7 @@ import pytest
 
 from decide_anything.data.schema import Option, check_row, check_rows, options, target, type_id
 
-EMOTION = Path(__file__).resolve().parents[1] / "data" / "emotion"
+MIX15 = Path(__file__).resolve().parents[1] / "data" / "mix15"
 
 NOUL = {"type": "noul", "instructions": "Is it overdue?"}
 CHOICE = {"type": "choice", "instructions": "Which team?", "criteria": {"billing": "payments", "logistics": None}}
@@ -92,8 +92,10 @@ def test_check_rows_unique_ids():
         check_rows([ROW, ROW])
 
 
-@pytest.mark.skipif(not EMOTION.exists(), reason="run examples/datasets/emotion.py first")
-@pytest.mark.parametrize("split", ["train", "validation", "test"])
+@pytest.mark.parametrize("split", ["train", "calib", "test"])
 def test_emotion_rows(split):
-    with open(EMOTION / f"{split}.jsonl", encoding="utf-8") as f:
+    path = MIX15 / split / "emotion.jsonl"
+    if not path.exists():
+        pytest.skip("run python -m examples.datasets.mix15 --sources emotion first")
+    with open(path, encoding="utf-8") as f:
         check_rows(json.loads(line) for line in f)

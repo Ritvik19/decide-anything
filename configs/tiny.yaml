@@ -1,6 +1,6 @@
 # A small full fine-tune to check a setup end to end: Qwen3-0.6B-Base on 2,000 rows of dair-ai/emotion.
 #
-#   python -m examples.datasets.emotion --out data/emotion
+#   python -m examples.datasets.mix15 --out data/mix15 --sources emotion --calib-rows 400
 #   python -m decide_anything train configs/tiny.yaml
 #
 # Other heads: head.kind=candidate (same args), or head.kind=code_readout "head.args={learned: true}".
@@ -17,11 +17,11 @@ head:
     width: 256
 
 data:
-  train: data/emotion/train.jsonl
+  train: data/mix15/train/emotion.jsonl
   max_rows: 2000
-  calib: data/emotion/validation.jsonl
+  calib: data/mix15/calib/emotion.jsonl
   eval:
-    emotion_test: data/emotion/test.jsonl
+    emotion_test: data/mix15/test/emotion.jsonl
   max_length: 512
   json_aug: 0
 

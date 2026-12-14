@@ -21,10 +21,10 @@ cannot contain a hyphen.
 ## Quickstart
 
 ```bash
-python -m examples.datasets.emotion --out data/emotion     # dair-ai/emotion as decision rows
-python -m decide_anything train configs/tiny.yaml          # train, calibrate, save, evaluate
+python -m examples.datasets.mix15 --sources emotion --calib-rows 400  # emotion rows to data/mix15, 12 MB
+python -m decide_anything train configs/tiny.yaml                     # train, calibrate, save, evaluate
 python -m decide_anything show runs/tiny/model
-python -m decide_anything predict runs/tiny/model data/emotion/test.jsonl --limit 5
+python -m decide_anything predict runs/tiny/model data/mix15/test/emotion.jsonl --limit 5
 ```
 
 The same steps from Python are in [examples/quickstart.py](examples/quickstart.py):
@@ -74,8 +74,9 @@ Each recipe's header lists its family's ids and rates. Qwen3-Embedding and Qwen3
 Qwen3-Embedding-8B has no `lm_head`, so it needs a trained head, not `code_readout`.
 
 The recipes train on at most 10,000 rows per source from `data/mix15-10k/train` and evaluate on each source's test
-file (see [Data](#data)). In the paper we drew fresh rows each epoch; the recipes reuse the same sample. The recipes
-set no `data.calib`, so the temperatures stay at 1: we fitted them on validation rows that the dataset leaves out.
+file (see [Data](#data)). In the paper we drew fresh rows each epoch; the recipes reuse the same sample. They fit the
+temperatures on `data/mix15-10k/calib`, 400 rows per source held out from train; we fitted them on validation rows
+that the dataset leaves out.
 
 ### Overrides
 
@@ -117,7 +118,7 @@ One JSON object per line: a state, typed questions about it, and their gold answ
 
 A gold answer is hard (one option) or soft (a probability per option). The format is specified in
 [decide_anything/data/schema.py](decide_anything/data/schema.py);
-[examples/datasets/emotion.py](examples/datasets/emotion.py) converts a Hub dataset into it.
+`decide_anything.data.io.rows_from_dataset` maps a Hub dataset's columns into it.
 
 Our paper's 15 training sources are on the Hub as
 [dair-ai/decide-anything-mix15](https://huggingface.co/datasets/dair-ai/decide-anything-mix15).
@@ -126,14 +127,16 @@ and `data/mix15/test/<source>.jsonl`; `data/` is git-ignored. All 15 take 2.3 GB
 procedural_typed_decisions.
 
 ```bash
-python -m examples.datasets.mix15 --out data/mix15                          # every source
-python -m examples.datasets.mix15 --out data/mix15 --sources emotion sst5   # some of them
-python -m examples.datasets.mix15 --out data/mix15-10k --max-train-rows 10000   # the recipes' data
+python -m examples.datasets.mix15 --out data/mix15                                              # every source
+python -m examples.datasets.mix15 --out data/mix15 --sources emotion sst5                       # some of them
+python -m examples.datasets.mix15 --out data/mix15-10k --max-train-rows 10000 --calib-rows 400  # the recipes' data
 ```
 
-`--max-train-rows` keeps a seeded random sample of each source's train rows (`--seed`, default 0); test files stay
-whole. A config reads every source with `train: data/mix15-10k/train`, as the family recipes do. The dataset card
-describes our paper's sampler.
+The dataset has no calibration split. `--calib-rows` moves a seeded random sample of each source's train rows to
+`calib/<source>.jsonl`, the held-out rows for fitting temperatures. `--max-train-rows` then keeps a seeded random
+sample of the remaining train rows. Both samples use `--seed` (default 0); test files stay whole. A config reads every
+source with `train: data/mix15-10k/train` and `calib: data/mix15-10k/calib`, as the family recipes do. The dataset
+card describes our paper's sampler.
 
 ## Commands
 

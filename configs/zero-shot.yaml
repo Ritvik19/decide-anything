@@ -1,5 +1,6 @@
 # A baseline with nothing trained: the LM's own next-token scores for the answer codes (the code_readout head).
 #
+#   python -m examples.datasets.mix15 --out data/mix15 --sources emotion
 #   python -m decide_anything eval configs/zero-shot.yaml
 output_dir: runs/zero-shot
 
@@ -12,7 +13,7 @@ head:
 
 data:
   eval:
-    emotion_test: data/emotion/test.jsonl
+    emotion_test: data/mix15/test/emotion.jsonl
 
 eval:
   limit: 200

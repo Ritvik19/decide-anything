@@ -24,8 +24,9 @@ def test_load_yaml():
     cfg = load()
     assert cfg.model.name == "Qwen/Qwen3-0.6B-Base"
     assert cfg.head.args == {"pool": "last", "width": 256}
-    assert cfg.data.train == ["data/emotion/train.jsonl"]
-    assert cfg.data.eval == {"emotion_test": ["data/emotion/test.jsonl"]}
+    assert cfg.data.train == ["data/mix15/train/emotion.jsonl"]
+    assert cfg.data.calib == ["data/mix15/calib/emotion.jsonl"]
+    assert cfg.data.eval == {"emotion_test": ["data/mix15/test/emotion.jsonl"]}
     assert cfg.data.max_rows == 2000
     assert cfg.train.lr == 1e-5 and isinstance(cfg.train.lr, float)
     assert cfg.train.grad_accum == 2

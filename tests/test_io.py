@@ -6,7 +6,8 @@ from datasets import ClassLabel, Dataset, Features, Value
 
 from decide_anything.data.io import expand_paths, load_rows, rows_from_dataset, save_rows
 
-EMOTION = Path(__file__).resolve().parents[1] / "data" / "emotion"
+EMOTION = {split: Path(__file__).resolve().parents[1] / "data" / "mix15" / split / "emotion.jsonl"
+           for split in ("train", "calib", "test")}
 QUESTION = {"type": "choice", "instructions": "Which sentiment?", "criteria": {"neg": None, "pos": None}}
 
 
@@ -99,9 +100,10 @@ def test_rows_from_dataset_class_label():
     assert [r["gold"]["s"] for r in rows] == ["neg", "pos"]
 
 
-@pytest.mark.skipif(not EMOTION.exists(), reason="run python -m examples.datasets.emotion first")
+@pytest.mark.skipif(not EMOTION["train"].exists(),
+                    reason="run python -m examples.datasets.mix15 --sources emotion first")
 def test_load_emotion():
-    rows = load_rows(EMOTION / "train.jsonl", max_rows=2000)
-    assert len(rows) == 2000
-    assert rows[0]["id"] == "emotion-train-000000"
-    assert len(load_rows(EMOTION)) == 20_000
+    rows = load_rows(EMOTION["train"], max_rows=2000)
+    assert len(rows) == 2000 and all(r["id"].startswith("emotion-train-") for r in rows)
+    # Ids are unique across the files, so no calibration row is also a train row.
+    assert len(load_rows([p for p in EMOTION.values() if p.exists()])) == 18_000

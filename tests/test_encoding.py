@@ -1,6 +1,5 @@
 import json
 import random
-from pathlib import Path
 
 import pytest
 
@@ -9,7 +8,6 @@ from decide_anything.data.encoding import (MAX_OPTIONS, PromptEncoder, answer_co
                                            shown_text)
 from decide_anything.data.schema import options
 
-EMOTION = Path(__file__).resolve().parents[1] / "data" / "emotion" / "test.jsonl"
 NOUL = {"type": "noul", "instructions": "Is it overdue?", "criteria": {"true": "past the due date"}}
 CHOICE = {"type": "choice", "instructions": "Which team?", "criteria": {"billing": "payments", "logistics": None}}
 SCORE = {"type": "score", "instructions": "How urgent?", "criteria": ["not", "somewhat", "very"]}
