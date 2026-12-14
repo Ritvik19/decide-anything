@@ -67,7 +67,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 def build_parser() -> argparse.ArgumentParser:
     """The argument parser: a subcommand per command, each storing the function that runs it as `run`."""
     parser = argparse.ArgumentParser(prog=PROG, description="Train, evaluate and run decision models.")
-    parser.add_argument("--version", action="version", version=f"decide_anything {__version__}")
+    parser.add_argument("--version", action="version", version=f"decide-anything {__version__}")
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
     run_commands = (
@@ -364,7 +364,7 @@ def _environment(model: DecisionModel) -> dict[str, Any]:
     import torch
     import transformers
 
-    values: dict[str, Any] = {"decide_anything": __version__, "torch": torch.__version__,
+    values: dict[str, Any] = {"decide-anything": __version__, "torch": torch.__version__,
                               "transformers": transformers.__version__, "device": str(model.device),
                               "dtype": str(model.dtype).removeprefix("torch.")}
     if model.device.type == "cuda":

@@ -38,7 +38,7 @@ def test_python_dash_m():
     assert result.returncode == 0
     assert all(c in result.stdout for c in ("train", "eval", "calibrate", "predict", "average", "merge", "serve",
                                             "show"))
-    assert run("--version").stdout.strip() == f"decide_anything {decide_anything.__version__}"
+    assert run("--version").stdout.strip() == f"decide-anything {decide_anything.__version__}"
     result = run("show", str(ROOT / "no-such-folder"))
     assert result.returncode == 1
     assert result.stderr.strip() == (f"python -m decide_anything show: error: {ROOT / 'no-such-folder'} is not a saved "

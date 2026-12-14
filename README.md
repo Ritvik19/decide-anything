@@ -1,4 +1,4 @@
-# decide_anything
+# decide-anything
 
 Train, evaluate and serve decision models on a single GPU. A decision model is a language-model backbone and a head
 that scores the options of a question asked about a state: yes/no (`noul`), one of named options (`choice`) or a
@@ -15,7 +15,8 @@ pip install -r requirements.txt        # requirements-dev.txt adds pytest
 ```
 
 Tested on Python 3.12, with PyTorch 2.6+ and transformers 5.27+. Weights & Biases logging is optional: install
-`wandb` and set `wandb.project` or `$WANDB_PROJECT`.
+`wandb` and set `wandb.project` or `$WANDB_PROJECT`. The package imports as `decide_anything`, since Python names
+cannot contain a hyphen.
 
 ## Quickstart
 
