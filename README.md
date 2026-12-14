@@ -4,7 +4,7 @@ Train, evaluate and serve decision models on a single GPU. A decision model is a
 that scores the options of a question asked about a state: yes/no (`noul`), one of named options (`choice`) or a
 level on a scale (`score`). Pick a backbone from the Hub, point the config at your rows, and choose a head.
 
-The heads and training recipes are those studied in
+The heads and training recipes are those of our paper,
 [Small Heads, Strong Decisions: A Controlled Study of Typed-Decision Models](https://arxiv.org/abs/2611.15592).
 
 ## Install
@@ -51,7 +51,7 @@ Predictor("runs/tiny/model").predict(row)   # row: a dict in the format under Da
 | [configs/gemma4.yaml](configs/gemma4.yaml) | LoRA recipe for Gemma 4; set to Gemma 4 12B |
 | [configs/ministral3.yaml](configs/ministral3.yaml) | LoRA recipe for Ministral 3; set to Ministral 3 8B |
 
-The three family recipes share the [paper's](https://arxiv.org/abs/2611.15592) settings: LoRA rank 32 and alpha 64,
+The three family recipes share our [paper's](https://arxiv.org/abs/2611.15592) settings: LoRA rank 32 and alpha 64,
 causal attention, the cosine head (last-token pooling, width 256) at learning rate 1e-3, 5% warm-up and 32 rows per
 step. They differ in the LoRA learning rate and the number of epochs, which depend on the backbone:
 
@@ -72,6 +72,10 @@ step. They differ in the LoRA learning rate and the number of epochs, which depe
 
 Each recipe's header lists its family's ids and rates. Qwen3-Embedding and Qwen3-Reranker load as Qwen3;
 Qwen3-Embedding-8B has no `lm_head`, so it needs a trained head, not `code_readout`.
+
+The recipes train on at most 10,000 rows per source from `data/mix15-10k/train` and evaluate on each source's test
+file (see [Data](#data)). In the paper we drew fresh rows each epoch; the recipes reuse the same sample. The recipes
+set no `data.calib`, so the temperatures stay at 1: we fitted them on validation rows that the dataset leaves out.
 
 ### Overrides
 
@@ -114,6 +118,22 @@ One JSON object per line: a state, typed questions about it, and their gold answ
 A gold answer is hard (one option) or soft (a probability per option). The format is specified in
 [decide_anything/data/schema.py](decide_anything/data/schema.py);
 [examples/datasets/emotion.py](examples/datasets/emotion.py) converts a Hub dataset into it.
+
+Our paper's 15 training sources are on the Hub as
+[dair-ai/decide-anything-mix15](https://huggingface.co/datasets/dair-ai/decide-anything-mix15).
+[examples/datasets/mix15.py](examples/datasets/mix15.py) downloads them as rows to `data/mix15/train/<source>.jsonl`
+and `data/mix15/test/<source>.jsonl`; `data/` is git-ignored. All 15 take 2.3 GB, 1.1 GB of it
+procedural_typed_decisions.
+
+```bash
+python -m examples.datasets.mix15 --out data/mix15                          # every source
+python -m examples.datasets.mix15 --out data/mix15 --sources emotion sst5   # some of them
+python -m examples.datasets.mix15 --out data/mix15-10k --max-train-rows 10000   # the recipes' data
+```
+
+`--max-train-rows` keeps a seeded random sample of each source's train rows (`--seed`, default 0); test files stay
+whole. A config reads every source with `train: data/mix15-10k/train`, as the family recipes do. The dataset card
+describes our paper's sampler.
 
 ## Commands
 

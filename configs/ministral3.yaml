@@ -2,6 +2,12 @@
 #   mistralai/Ministral-3-3B-Instruct-2512-BF16    1e-4
 #   mistralai/Ministral-3-8B-Instruct-2512-BF16    1e-4
 #   mistralai/Ministral-3-14B-Instruct-2512-BF16   1e-4
+#
+#   Data: the paper's 15 sources at most 10,000 training rows each, written by
+#   python -m examples.datasets.mix15 --out data/mix15-10k --max-train-rows 10000. The same rows serve every
+#   epoch; the paper drew fresh ones each epoch. The dataset has no calibration split
+#   (the paper fitted temperatures on validation rows it leaves out), so the temperatures stay at 1 unless
+#   data.calib is set.
 
 output_dir: runs/paper/ministral-3-8b
 
@@ -19,10 +25,23 @@ head:
     width: 256
 
 data:
-  train: data/emotion/train.jsonl
-  calib: data/emotion/validation.jsonl
+  train: data/mix15-10k/train
   eval:
-    emotion_test: data/emotion/test.jsonl
+    boolq: data/mix15-10k/test/boolq.jsonl
+    sst5: data/mix15-10k/test/sst5.jsonl
+    emotion: data/mix15-10k/test/emotion.jsonl
+    snli: data/mix15-10k/test/snli.jsonl
+    mnli: data/mix15-10k/test/mnli.jsonl
+    massive_en: data/mix15-10k/test/massive_en.jsonl
+    banking77: data/mix15-10k/test/banking77.jsonl
+    clinc150: data/mix15-10k/test/clinc150.jsonl
+    tydiqa: data/mix15-10k/test/tydiqa.jsonl
+    cosmosqa: data/mix15-10k/test/cosmosqa.jsonl
+    squad2: data/mix15-10k/test/squad2.jsonl
+    helpsteer2: data/mix15-10k/test/helpsteer2.jsonl
+    oasst1: data/mix15-10k/test/oasst1.jsonl
+    typed_decisions: data/mix15-10k/test/typed_decisions.jsonl
+    procedural_typed_decisions: data/mix15-10k/test/procedural_typed_decisions.jsonl
   questions: joint
   max_length: 8192
   json_aug: 0

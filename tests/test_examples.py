@@ -5,9 +5,11 @@ import pytest
 
 from decide_anything.checkpoint import read_config
 from decide_anything.config import DecisionConfig
+from decide_anything.data.io import load_rows
 from decide_anything.heads.base import head_class, head_settings
 from decide_anything.inference import Predictor
 from decide_anything.modeling import DecisionModel
+from examples.datasets.mix15 import SOURCES
 from test_cli import recipe
 from test_trainer import mood_row
 
@@ -40,6 +42,8 @@ def test_paper_recipes(path):
     assert config.train.batch_size * config.train.grad_accum == 32
     # The recipe's own backbone is in its header's table, at the learning rate it trains with.
     assert header_rates(path)[config.model.name] == config.train.lr
+    assert (config.data.train, config.data.calib) == (["data/mix15-10k/train"], [])
+    assert config.data.eval == {s: [f"data/mix15-10k/test/{s}.jsonl"] for s in SOURCES}
 
 
 def test_quickstart_and_custom_head(tiny_backbone, tmp_path, capsys):
@@ -64,3 +68,52 @@ def test_quickstart_and_custom_head(tiny_backbone, tmp_path, capsys):
     assert isinstance(model.head, PairMLPHead) and model.head.score[0].in_features == 96
     prediction = Predictor(model).predict(mood_row(0))
     assert sum(prediction["mood"]["probabilities"].values()) == pytest.approx(1.0)
+
+
+def test_mix15(tmp_path, monkeypatch, capsys):
+    import examples.datasets.mix15 as mix15
+
+    rows = [
+        {"id": "a-0", "state": {"text": "fine"}, "meta": {"genre": "fiction"},
+         "questions": {"ok": {"type": "noul", "instructions": "Is it fine?"}},
+         "gold": {"ok": {"true": 0.75, "false": 0.25}}},
+        {"id": "a-1", "state": "plain text",
+         "questions": {"level": {"type": "score", "instructions": "How good?", "criteria": ["bad", "good"]}},
+         "gold": {"level": 1}},
+    ]
+    fields = ("state", "questions", "gold", "meta")
+    records = [{"id": r["id"], **{k: json.dumps(r[k]) if k in r else None for k in fields}} for r in rows]
+    hub = tmp_path / "hub"
+    (hub / "sst5").mkdir(parents=True)
+    for split in mix15.SPLITS:
+        (hub / "sst5" / f"{split}.jsonl").write_text("".join(json.dumps(record) + "\n" for record in records))
+    requested = []
+
+    def download(repo, name, repo_type, revision):
+        requested.append((repo, name, repo_type, revision))
+        return str(hub / name)
+
+    monkeypatch.setattr(mix15, "hf_hub_download", download)
+    out = tmp_path / "mix15"
+    mix15.main(["--out", str(out), "--sources", "sst5"])
+    assert requested == [(mix15.DATASET, f"sst5/{split}.jsonl", "dataset", None) for split in mix15.SPLITS]
+    assert sorted(p.relative_to(out).as_posix() for p in out.rglob("*.*")) == ["test/sst5.jsonl", "train/sst5.jsonl"]
+    for split in mix15.SPLITS:
+        assert load_rows(out / split) == rows  # decoded, without `meta` where it is null
+    assert capsys.readouterr().out == f"{out / 'train' / 'sst5.jsonl'}: 2 rows\n{out / 'test' / 'sst5.jsonl'}: 2 rows\n"
+
+    (hub / "sst5" / "train.jsonl").write_text(json.dumps({"id": "b-0", "state": "{}", "questions": "{}", "gold": "{}"}))
+    with pytest.raises(ValueError, match=r"train\.jsonl:1: b-0: questions must be a non-empty object"):
+        mix15.main(["--out", str(tmp_path / "bad"), "--sources", "sst5"])
+    assert not list((tmp_path / "bad").rglob("*.jsonl"))
+    with pytest.raises(SystemExit):
+        mix15.main(["--sources", "imdb"])
+
+
+def test_mix15_sample():
+    from examples.datasets.mix15 import sample
+
+    picked = list(sample(range(100), 100, 10, seed=0))
+    assert len(picked) == 10 and picked == sorted(picked) == list(sample(range(100), 100, 10, seed=0))
+    assert picked != list(sample(range(100), 100, 10, seed=1))
+    assert list(sample(range(5), 5, 10, seed=0)) == list(range(5))
